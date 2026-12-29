@@ -60,3 +60,7 @@ To sign a release build, create `AndroidKeys/cactus/keystore.properties` in your
 ## Filter lists
 
 EasyList and EasyPrivacy are made by the [EasyList authors](https://easylist.to/) and used under the [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) licence. The copies in this project are shortened: comments and rules that hide page elements were removed.
+
+## Author
+
+Made by [ch-b-dev](https://github.com/ch-b-dev).

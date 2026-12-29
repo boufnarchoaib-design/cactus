@@ -61,6 +61,8 @@
     <string name="clear_data_question">Clear browsing data?</string>
     <string name="clear_data_warning">This deletes your history, cookies, site data and cache, and signs you out of most sites. Bookmarks, open tabs and downloaded files stay.</string>
     <string name="data_cleared">Browsing data cleared</string>
+    <string name="made_by">Made by %s</string>
+    <string name="source_code">See the source code on GitHub</string>
     <string name="version">Version %s</string>
 
     <string name="blocking">Ad and tracker blocking</string>

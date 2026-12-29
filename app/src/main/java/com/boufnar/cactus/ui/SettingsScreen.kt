@@ -38,6 +38,9 @@ import com.boufnar.cactus.BrowserViewModel
 import com.boufnar.cactus.R
 import com.boufnar.cactus.data.SearchEngine
 
+private const val AUTHOR = "ch-b-dev"
+private const val SOURCE_CODE = "https://github.com/$AUTHOR/cactus"
+
 @Composable
 fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit) {
     val selected by viewModel.searchEngine.collectAsStateWithLifecycle()
@@ -86,6 +89,14 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit) {
                 headlineContent = { Text(stringResource(R.string.clear_data)) },
                 supportingContent = { Text(stringResource(R.string.clear_data_text)) },
                 modifier = Modifier.clickable { confirmClear = true }
+            )
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.made_by, AUTHOR)) },
+                supportingContent = { Text(stringResource(R.string.source_code)) },
+                modifier = Modifier.clickable {
+                    viewModel.openInNewTab(SOURCE_CODE)
+                    onClose()
+                }
             )
             Text(
                 stringResource(R.string.version, version.orEmpty()),
