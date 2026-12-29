@@ -30,8 +30,10 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,11 +47,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -124,14 +126,6 @@ fun LinkRow(
 }
 
 @Composable
-private fun EmptyText(text: String) {
-    Text(
-        text, Modifier.fillMaxWidth().padding(32.dp),
-        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center
-    )
-}
-
-@Composable
 fun TabsScreen(
     state: BrowserState,
     previews: Map<Long, TabPreview>,
@@ -140,15 +134,30 @@ fun TabsScreen(
     onCloseAll: () -> Unit,
     onNewTab: () -> Unit
 ) {
+    var confirm by remember { mutableStateOf(false) }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(stringResource(R.string.close_all_question)) },
+            text = { Text(pluralStringResource(R.plurals.open_tabs, state.tabs.size, state.tabs.size)) },
+            confirmButton = { TextButton(onCloseAll) { Text(stringResource(R.string.close_all_tabs)) } },
+            dismissButton = { TextButton({ confirm = false }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
     Surface(Modifier.fillMaxSize()) { Column(Modifier.topInsets()) {
         TopBar(stringResource(R.string.tabs)) {
-            TextButton(onCloseAll) { Text(stringResource(R.string.close_all_tabs)) }
+            if (state.tabs.size > 1) TextButton({ confirm = true }) { Text(stringResource(R.string.close_all_tabs)) }
             IconAction(R.drawable.ic_add, stringResource(R.string.new_tab), onNewTab)
         }
         val current = state.tabs.indexOfFirst { it.id == state.currentId }.coerceAtLeast(0)
         LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(current), contentPadding = bottomPadding()) {
             items(state.tabs, key = { it.id }) { tab ->
-                Box(Modifier.animateItem()) {
+                SwipeToDismissBox(
+                    state = rememberSwipeToDismissBoxState(),
+                    backgroundContent = {},
+                    modifier = Modifier.animateItem(),
+                    onDismiss = { onCloseTab(tab.id) }
+                ) {
                     TabCard(tab, previews[tab.id], tab.id == state.currentId, { onSelect(tab.id) }, { onCloseTab(tab.id) })
                 }
             }
@@ -164,7 +173,7 @@ fun BookmarksScreen(
     onClose: () -> Unit
 ) {
     OverlayScreen(stringResource(R.string.bookmarks), onClose) {
-        if (bookmarks.isEmpty()) EmptyText(stringResource(R.string.no_bookmarks))
+        if (bookmarks.isEmpty()) EmptyState(R.drawable.ic_bookmark, stringResource(R.string.no_bookmarks))
         LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomPadding()) {
             items(bookmarks, key = { it.url }) { bookmark ->
                 LinkRow(bookmark.title, bookmark.url, onClick = { onOpen(bookmark.url) }) {
@@ -196,7 +205,7 @@ fun HistoryScreen(
             shape = CircleShape,
             singleLine = true
         )
-        if (entries?.isEmpty() == true) EmptyText(stringResource(R.string.no_history))
+        if (entries?.isEmpty() == true) EmptyState(R.drawable.ic_history, stringResource(R.string.no_history))
         val days = remember(entries) { entries.orEmpty().groupBy { dayName(it.lastVisited) } }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomPadding()) {
             days.forEach { (day, visits) ->
@@ -239,7 +248,7 @@ fun DownloadsScreen(viewModel: BrowserViewModel) {
     }
     Surface(Modifier.fillMaxSize()) { Column(Modifier.topInsets()) {
         TopBar(stringResource(R.string.downloads))
-        if (downloads?.isEmpty() == true) EmptyText(stringResource(R.string.no_downloads))
+        if (downloads?.isEmpty() == true) EmptyState(R.drawable.ic_download, stringResource(R.string.no_downloads))
         LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomPadding()) {
             items(downloads.orEmpty(), key = { it.id }) { item ->
                 ListItem(

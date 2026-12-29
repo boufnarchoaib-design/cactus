@@ -42,8 +42,13 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** A short text shown at the bottom of the screen. With [openUrl], it has a button that opens this address. */
-class UserMessage(@param:StringRes val text: Int, val argument: String? = null, val openUrl: String? = null)
+/** A short text shown at the bottom of the screen. It can have a [button]. */
+class UserMessage(
+    @param:StringRes val text: Int,
+    val argument: String? = null,
+    @param:StringRes val button: Int? = null,
+    val onButton: () -> Unit = {}
+)
 
 /** How the page at [url] looked when its tab was left. */
 class TabPreview(val url: String, val image: ImageBitmap)
@@ -142,12 +147,23 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (engine.state.value.current?.isStartPage == true) engine.load(url) else engine.newTab(url)
     }
 
+    /** Closes a tab, and offers to open its page again. */
+    fun closeTab(id: Long) {
+        val state = engine.state.value
+        val tab = state.tabs.find { it.id == id } ?: return
+        engine.close(id)
+        if (tab.isStartPage) return
+        messageQueue.trySend(UserMessage(R.string.tab_closed, button = R.string.undo) {
+            engine.newTab(tab.url, inBackground = id != state.currentId)
+        })
+    }
+
     fun openTyped(text: String) {
         AddressInput.toUrl(text, searchEngine.value.prefix)?.let(engine::load)
     }
 
-    suspend fun suggestions(text: String): List<Suggestion> =
-        if (text.isBlank()) emptyList() else history.suggest(likePattern(text), 6)
+    /** Without [text], these are the bookmarks and the pages visited most. */
+    suspend fun suggestions(text: String): List<Suggestion> = history.suggest(likePattern(text.trim()), 8)
 
     // History and bookmarks
 
@@ -167,13 +183,22 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun toggleBookmark(tab: TabInfo) {
         app.scope.launch {
-            if (bookmarkDao.all().first().any { it.url == tab.url }) bookmarkDao.delete(tab.url)
-            else bookmarkDao.add(Bookmark(tab.url, tab.title, System.currentTimeMillis()))
+            if (bookmarkDao.all().first().any { it.url == tab.url }) {
+                bookmarkDao.delete(tab.url)
+                showMessage(R.string.bookmark_removed)
+            } else {
+                bookmarkDao.add(Bookmark(tab.url, tab.title, System.currentTimeMillis()))
+                showMessage(R.string.bookmark_added)
+            }
         }
     }
 
     fun deleteBookmark(url: String) {
+        val old = bookmarks.value.find { it.url == url } ?: return
         app.scope.launch { bookmarkDao.delete(url) }
+        messageQueue.trySend(UserMessage(R.string.bookmark_removed, button = R.string.undo) {
+            app.scope.launch { bookmarkDao.add(old) }
+        })
     }
 
     // Downloads
@@ -196,7 +221,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     override fun onDownloadUnsupported() = showMessage(R.string.download_unsupported)
 
     override fun onPopupBlocked(url: String) {
-        messageQueue.trySend(UserMessage(R.string.popup_blocked, AdBlocker.siteOf(url), url))
+        messageQueue.trySend(UserMessage(R.string.popup_blocked, AdBlocker.siteOf(url), R.string.open) {
+            engine.newTab(url, parentId = engine.state.value.currentId)
+        })
     }
 
     // Ad blocking
@@ -238,6 +265,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun setSearchEngine(engine: SearchEngine) {
         app.scope.launch { app.settings.setSearchEngine(engine) }
+    }
+
+    /** Null until the setting was read. */
+    val welcomed: StateFlow<Boolean?> = app.settings.welcomed.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun closeWelcome() {
+        app.scope.launch { app.settings.setWelcomed() }
     }
 
     fun setGlass(on: Boolean) {

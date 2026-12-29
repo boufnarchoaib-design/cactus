@@ -1,5 +1,7 @@
 package com.boufnar.cactus.ui
 
+import android.content.Context
+import android.content.Intent
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -35,6 +38,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -42,6 +46,58 @@ import androidx.compose.ui.unit.sp
 import com.boufnar.cactus.R
 import com.boufnar.cactus.TabPreview
 import com.boufnar.cactus.engine.TabInfo
+
+const val AUTHOR = "ch-b-dev"
+
+/** Opens Android's list of apps to share [url] with. */
+fun shareLink(context: Context, url: String) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
+    context.startActivity(Intent.createChooser(send, null))
+}
+
+/** The app's icon as it looks on the home screen. */
+@Composable
+fun AppIcon(size: Dp) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)), contentAlignment = Alignment.Center) {
+        // Launchers cut the outer part of the layers off too
+        Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.requiredSize(size * 1.5f))
+        Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.requiredSize(size * 1.5f))
+    }
+}
+
+/** What a list shows while there is nothing in it. */
+@Composable
+fun EmptyState(@DrawableRes icon: Int, text: String) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 72.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(painterResource(icon), null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodyLarge
+        )
+    }
+}
+
+/** A small labelled button. */
+@Composable
+fun PillButton(@DrawableRes icon: Int, text: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable(role = Role.Button, onClick = onClick)
+            .height(44.dp)
+            .padding(start = 14.dp, end = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(painterResource(icon), null, Modifier.size(20.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+    }
+}
 
 /** How much of the bottom of a screen the floating bars cover. Lists scroll that much further. */
 val LocalBottomSpace = staticCompositionLocalOf { 0.dp }

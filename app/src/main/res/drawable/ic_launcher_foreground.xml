@@ -4,15 +4,27 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Arms -->
     <path
-        android:pathData="M54,74 V34 M54,62 H41 V48 M54,55 H67 V43"
-        android:strokeColor="#8FE0A8"
+        android:pathData="M54,64 H42 Q37,64 37,59 V50 M54,57 H66 Q71,57 71,52 V44"
+        android:strokeColor="#E4FCEC"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:strokeWidth="9" />
+    <!-- Body -->
     <path
-        android:pathData="M38,79 H70"
-        android:strokeColor="#8FE0A8"
+        android:fillColor="#FFFFFF"
+        android:pathData="M45,78 V42 A9,9 0 0,1 63,42 V78 Z" />
+    <path
+        android:pathData="M51,44 V72 M57,44 V72"
+        android:strokeColor="#A9E9BF"
         android:strokeLineCap="round"
-        android:strokeWidth="4" />
+        android:strokeWidth="1.8" />
+    <!-- Flower -->
+    <path
+        android:fillColor="#FF6B9A"
+        android:pathData="M54,33 m-4.6,-2.6 a3.4,3.4 0 1,0 0.01,0 Z M54,27.4 m0,-3.4 a3.4,3.4 0 1,0 0.01,0 Z M58.6,30.4 a3.4,3.4 0 1,0 0.01,0 Z" />
+    <path
+        android:fillColor="#FFD45C"
+        android:pathData="M54,29.2 a2.5,2.5 0 1,0 0.01,0 Z" />
 </vector>

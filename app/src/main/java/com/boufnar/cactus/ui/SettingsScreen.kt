@@ -1,22 +1,36 @@
 package com.boufnar.cactus.ui
 
+import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -29,9 +43,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,73 +58,97 @@ import com.boufnar.cactus.BrowserViewModel
 import com.boufnar.cactus.R
 import com.boufnar.cactus.data.SearchEngine
 
-private const val AUTHOR = "ch-b-dev"
 private const val SOURCE_CODE = "https://github.com/$AUTHOR/cactus"
 
 @Composable
 fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: () -> Unit) {
     val selected by viewModel.searchEngine.collectAsStateWithLifecycle()
     val glass by viewModel.glass.collectAsStateWithLifecycle()
+    var chooseEngine by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
 
     OverlayScreen(stringResource(R.string.settings), onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = LocalBottomSpace.current)) {
-            SettingsHeading(R.string.search_engine)
-            SearchEngine.entries.forEach { engine ->
+            SettingsGroup(R.string.general) {
+                SettingsItem(
+                    R.drawable.ic_search, stringResource(R.string.search_engine), selected.label,
+                    Modifier.clickable { chooseEngine = true }
+                )
+                SettingsItem(
+                    R.drawable.ic_globe, stringResource(R.string.default_browser), stringResource(R.string.default_browser_text),
+                    Modifier.clickable { openDefaultApps(context) }
+                )
+            }
+            SettingsGroup(R.string.blocking) { BlockingSettingsItems(viewModel) }
+            SettingsGroup(R.string.look) {
+                SettingsItem(
+                    R.drawable.ic_glass, stringResource(R.string.glass), stringResource(R.string.glass_text),
+                    Modifier.toggleable(glass, role = Role.Switch, onValueChange = viewModel::setGlass)
+                ) { Switch(glass, onCheckedChange = null) }
+            }
+            SettingsGroup(R.string.privacy) {
+                SettingsItem(
+                    R.drawable.ic_delete, stringResource(R.string.clear_data), stringResource(R.string.clear_data_text),
+                    Modifier.clickable { confirmClear = true }
+                )
+            }
+            SettingsGroup(R.string.about) {
                 Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .selectable(engine == selected, role = Role.RadioButton) { viewModel.setSearchEngine(engine) }
-                        .padding(horizontal = 16.dp),
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    RadioButton(engine == selected, onClick = null)
-                    Text(engine.label, Modifier.padding(start = 16.dp))
-                }
-            }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            BlockingSettingsItems(viewModel)
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.glass)) },
-                supportingContent = { Text(stringResource(R.string.glass_text)) },
-                trailingContent = { Switch(glass, onCheckedChange = null) },
-                modifier = Modifier.toggleable(glass, role = Role.Switch, onValueChange = viewModel::setGlass)
-            )
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.default_browser)) },
-                supportingContent = { Text(stringResource(R.string.default_browser_text)) },
-                modifier = Modifier.clickable {
-                    try {
-                        context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
-                    } catch (_: ActivityNotFoundException) {
-                        context.startActivity(Intent(Settings.ACTION_SETTINGS))
+                    AppIcon(72.dp)
+                    Column {
+                        Text(
+                            stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold
+                        )
+                        Text(stringResource(R.string.made_by, AUTHOR), fontWeight = FontWeight.Medium)
+                        Text(
+                            stringResource(R.string.version, version.orEmpty()),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
+                        )
                     }
                 }
-            )
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.clear_data)) },
-                supportingContent = { Text(stringResource(R.string.clear_data_text)) },
-                modifier = Modifier.clickable { confirmClear = true }
-            )
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.made_by, AUTHOR)) },
-                supportingContent = { Text(stringResource(R.string.source_code)) },
-                modifier = Modifier.clickable {
-                    viewModel.openInNewTab(SOURCE_CODE)
-                    onLeave()
-                }
-            )
-            Text(
-                stringResource(R.string.version, version.orEmpty()),
-                Modifier.padding(16.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall
-            )
+                SettingsItem(
+                    R.drawable.ic_open, stringResource(R.string.source_code), "github.com/$AUTHOR/cactus",
+                    Modifier.clickable {
+                        viewModel.openInNewTab(SOURCE_CODE)
+                        onLeave()
+                    }
+                )
+            }
         }
+    }
+
+    if (chooseEngine) {
+        AlertDialog(
+            onDismissRequest = { chooseEngine = false },
+            title = { Text(stringResource(R.string.search_engine)) },
+            text = {
+                Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
+                    SearchEngine.entries.forEach { engine ->
+                        Row(
+                            Modifier.fillMaxWidth().height(52.dp).selectable(engine == selected, role = Role.RadioButton) {
+                                viewModel.setSearchEngine(engine)
+                                chooseEngine = false
+                            },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(engine == selected, onClick = null)
+                            Text(
+                                engine.label, Modifier.padding(start = 16.dp),
+                                color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton({ chooseEngine = false }) { Text(stringResource(R.string.cancel)) } }
+        )
     }
 
     if (confirmClear) {
@@ -124,11 +167,99 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: ()
     }
 }
 
+private fun openDefaultApps(context: Context) {
+    try {
+        context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+    } catch (_: ActivityNotFoundException) {
+        context.startActivity(Intent(Settings.ACTION_SETTINGS))
+    }
+}
+
+/** Settings that belong together, on a card of their own. */
+@Composable
+private fun SettingsGroup(@StringRes title: Int, content: @Composable ColumnScope.() -> Unit) {
+    SettingsHeading(title)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        content = content
+    )
+}
+
+@Composable
+fun SettingsItem(
+    @DrawableRes icon: Int?, title: String, text: String?, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null
+) {
+    ListItem(
+        headlineContent = { Text(title, fontWeight = FontWeight.Medium) },
+        supportingContent = text?.let { { Text(it) } },
+        leadingContent = icon?.let { { Icon(painterResource(it), null) } },
+        trailingContent = action,
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = modifier
+    )
+}
+
+/** Shown on Home until it is closed. */
+@Composable
+fun WelcomeCard(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val roles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) remember { context.getSystemService(RoleManager::class.java) } else null
+    // Android only answers this request when it is waited for
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { onClose() }
+    Column(
+        Modifier
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(52.dp)
+            Column {
+                Text(
+                    stringResource(R.string.welcome), Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    stringResource(R.string.made_by, AUTHOR),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+        Tip(R.drawable.ic_search, R.string.welcome_search)
+        Tip(R.drawable.ic_copy, R.string.welcome_tabs)
+        Tip(R.drawable.ic_shield, R.string.welcome_shield)
+        Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && roles != null &&
+                roles.isRoleAvailable(RoleManager.ROLE_BROWSER) && !roles.isRoleHeld(RoleManager.ROLE_BROWSER)
+            ) {
+                TextButton({ ask.launch(roles.createRequestRoleIntent(RoleManager.ROLE_BROWSER)) }) {
+                    Text(stringResource(R.string.make_default))
+                }
+            }
+            Button(onClose) { Text(stringResource(R.string.got_it)) }
+        }
+    }
+}
+
+@Composable
+private fun Tip(@DrawableRes icon: Int, @StringRes text: Int) {
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(icon), null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(stringResource(text), style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
 @Composable
 fun SettingsHeading(@StringRes text: Int) {
     Text(
         stringResource(text),
-        Modifier.padding(16.dp),
+        Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 10.dp).semantics { heading() },
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.SemiBold
     )

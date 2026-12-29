@@ -86,6 +86,12 @@ fun YouScreen(history: List<HistoryEntry>, onOpenPage: (String) -> Unit, onOpen:
                         Tile(R.drawable.ic_settings, stringResource(R.string.settings), Modifier.weight(1f)) { onOpen(Screen.SETTINGS) }
                     }
                 }
+                Text(
+                    stringResource(R.string.made_by, AUTHOR),
+                    Modifier.fillMaxWidth().padding(24.dp),
+                    color = colors.onSurfaceVariant, textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodyMedium
+                )
             }
         }
     }

@@ -50,7 +50,8 @@ fun StartPage(
     onSearch: () -> Unit,
     onSelectTab: (Long) -> Unit,
     onCloseTab: (Long) -> Unit,
-    onOpen: (String) -> Unit
+    onOpen: (String) -> Unit,
+    welcome: @Composable () -> Unit
 ) {
     var part by rememberSaveable { mutableStateOf(HomePart.ALL) }
     val all = part == HomePart.ALL
@@ -59,6 +60,7 @@ fun StartPage(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomSpace.current)) {
         item { TopBar(stringResource(R.string.app_name), R.drawable.ic_cactus) }
         item { SearchBox(onSearch) }
+        item { welcome() }
         item {
             LazyRow(
                 Modifier.padding(vertical = 14.dp).selectableGroup(),
@@ -92,12 +94,7 @@ fun StartPage(
             HomePart.RECENT -> history.isEmpty()
         }
         if (empty) item {
-            Text(
-                stringResource(R.string.home_empty),
-                Modifier.fillMaxWidth().padding(32.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
+            EmptyState(R.drawable.ic_cactus, stringResource(R.string.home_empty))
         }
     }
 }

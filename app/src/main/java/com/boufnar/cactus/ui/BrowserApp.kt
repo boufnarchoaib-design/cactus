@@ -119,6 +119,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val glassOn by viewModel.glass.collectAsStateWithLifecycle()
     val glassLevel = rememberGlassLevel(glassOn)
     val glassColor = MaterialTheme.colorScheme.surfaceContainer
+    val welcomed by viewModel.welcomed.collectAsStateWithLifecycle()
     val scroll = remember(density) { ToolbarScroll(with(density) { 24.dp.toPx() }) }
     val touchExploration = rememberTouchExploration()
     var showMenu by remember { mutableStateOf(false) }
@@ -137,12 +138,10 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             val result = snackbar.showSnackbar(
                 if (message.argument == null) resources.getString(message.text)
                 else resources.getString(message.text, message.argument),
-                actionLabel = message.openUrl?.let { resources.getString(R.string.open) },
+                actionLabel = message.button?.let(resources::getString),
                 duration = SnackbarDuration.Short
             )
-            if (result == SnackbarResult.ActionPerformed) {
-                message.openUrl?.let { engine.newTab(it, parentId = engine.state.value.currentId) }
-            }
+            if (result == SnackbarResult.ActionPerformed) message.onButton()
         }
     }
 
@@ -246,8 +245,9 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                             state.tabs, viewModel.previews, bookmarks, history,
                             onSearch = { open(Screen.ADDRESS) },
                             onSelectTab = engine::select,
-                            onCloseTab = engine::close,
-                            onOpen = ::openPage
+                            onCloseTab = viewModel::closeTab,
+                            onOpen = ::openPage,
+                            welcome = { if (welcomed == false) WelcomeCard(viewModel::closeWelcome) }
                         )
                     }
                     error != null -> ErrorPage(error, onRetry = engine::reload)
@@ -268,6 +268,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 Screen.ADDRESS -> AddressEditor(
                     url = tab?.url.orEmpty(),
                     suggest = viewModel::suggestions,
+                    onCopied = { viewModel.showMessage(R.string.link_copied) },
                     onGo = {
                         viewModel.openTyped(it)
                         screen = Screen.BROWSER
@@ -281,7 +282,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                         engine.select(it)
                         screen = Screen.BROWSER
                     },
-                    onCloseTab = engine::close,
+                    onCloseTab = viewModel::closeTab,
                     onCloseAll = {
                         engine.closeAll()
                         screen = Screen.BROWSER
@@ -329,6 +330,10 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     onForward = {
                         showMenu = false
                         engine.goForward()
+                    },
+                    onShare = {
+                        showMenu = false
+                        activity?.let { shareLink(it, tab.url) }
                     },
                     onNewTab = {
                         keepPreview()

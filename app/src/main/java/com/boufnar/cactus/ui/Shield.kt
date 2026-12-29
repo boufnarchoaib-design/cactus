@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -86,41 +85,28 @@ fun BlockingSettingsItems(viewModel: BrowserViewModel) {
     val updating by viewModel.updatingFilters.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    ListItem(
-        headlineContent = { Text(stringResource(R.string.blocking)) },
-        supportingContent = { Text(stringResource(R.string.blocking_text)) },
-        trailingContent = { Switch(blocking.enabled, onCheckedChange = null) },
-        modifier = Modifier.toggleable(blocking.enabled, role = Role.Switch, onValueChange = viewModel::setBlocking)
-    )
+    SettingsItem(
+        R.drawable.ic_shield, stringResource(R.string.block_ads), stringResource(R.string.blocking_text),
+        Modifier.toggleable(blocking.enabled, role = Role.Switch, onValueChange = viewModel::setBlocking)
+    ) { Switch(blocking.enabled, onCheckedChange = null) }
     if (!blocking.enabled) return
-    ListItem(
-        headlineContent = { Text(stringResource(R.string.update_filters)) },
-        supportingContent = {
-            Text(
-                when {
-                    updating -> stringResource(R.string.filters_updating)
-                    date == 0L -> stringResource(R.string.filters_loading)
-                    else -> stringResource(
-                        R.string.filters_date, DateFormat.getMediumDateFormat(context).format(Date(date))
-                    )
-                }
-            )
+    SettingsItem(
+        R.drawable.ic_reload, stringResource(R.string.update_filters),
+        when {
+            updating -> stringResource(R.string.filters_updating)
+            date == 0L -> stringResource(R.string.filters_loading)
+            else -> stringResource(R.string.filters_date, DateFormat.getMediumDateFormat(context).format(Date(date)))
         },
-        modifier = Modifier.clickable(enabled = !updating, onClick = viewModel::updateFilters)
+        Modifier.clickable(enabled = !updating, onClick = viewModel::updateFilters)
     )
     if (blocking.allowedSites.isNotEmpty()) {
         SettingsHeading(R.string.allowed_sites)
         blocking.allowedSites.sorted().forEach { site ->
-            ListItem(
-                headlineContent = { Text(site) },
-                trailingContent = {
-                    IconAction(
-                        R.drawable.ic_delete,
-                        stringResource(R.string.block_again, site),
-                        { viewModel.forgetAllowedSite(site) }
-                    )
-                }
-            )
+            SettingsItem(null, site, null) {
+                IconAction(
+                    R.drawable.ic_delete, stringResource(R.string.block_again, site), { viewModel.forgetAllowedSite(site) }
+                )
+            }
         }
     }
     Text(

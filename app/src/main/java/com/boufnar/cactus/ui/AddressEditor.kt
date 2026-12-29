@@ -1,12 +1,19 @@
 package com.boufnar.cactus.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.Build
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -20,12 +27,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -35,12 +46,14 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.boufnar.cactus.R
 import com.boufnar.cactus.data.Suggestion
+import kotlinx.coroutines.launch
 
 /** Covers the page while an address is typed, with matches from the history and bookmarks. */
 @Composable
 fun AddressEditor(
     url: String,
     suggest: suspend (String) -> List<Suggestion>,
+    onCopied: () -> Unit,
     onGo: (String) -> Unit,
     onClose: () -> Unit
 ) {
@@ -50,9 +63,17 @@ fun AddressEditor(
     }
     var suggestions by remember { mutableStateOf(emptyList<Suggestion>()) }
     val focus = remember { FocusRequester() }
+    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    // Only asks whether there is something, without reading it
+    val canPaste = remember {
+        context.getSystemService(ClipboardManager::class.java).primaryClipDescription?.hasMimeType("text/*") == true
+    }
     LaunchedEffect(Unit) { focus.requestFocus() }
     LaunchedEffect(field.text) {
-        suggestions = if (field.text == url && url.isNotEmpty()) emptyList() else suggest(field.text)
+        // Until something is typed, the pages used most are the best guess
+        suggestions = suggest(if (field.text == url) "" else field.text)
     }
 
     Surface(Modifier.fillMaxSize()) {
@@ -83,6 +104,28 @@ fun AddressEditor(
                 ),
                 keyboardActions = KeyboardActions(onGo = { if (field.text.isNotBlank()) onGo(field.text) })
             )
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 6.dp).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (canPaste) PillButton(R.drawable.ic_paste, stringResource(R.string.paste)) {
+                    scope.launch {
+                        val data = clipboard.getClipEntry()?.clipData ?: return@launch
+                        val text = data.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                        field = TextFieldValue(text, TextRange(text.length))
+                    }
+                }
+                if (url.isNotEmpty()) {
+                    PillButton(R.drawable.ic_copy, stringResource(R.string.copy_link)) {
+                        scope.launch {
+                            clipboard.setClipEntry(ClipData.newPlainText("", url).toClipEntry())
+                            // Newer versions of Android show this themselves
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) onCopied()
+                        }
+                    }
+                    PillButton(R.drawable.ic_share, stringResource(R.string.share)) { shareLink(context, url) }
+                }
+            }
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                 items(suggestions, key = { it.url }) { item ->
                     LinkRow(

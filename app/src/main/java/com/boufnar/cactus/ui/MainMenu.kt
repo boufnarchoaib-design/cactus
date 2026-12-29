@@ -36,6 +36,7 @@ fun MainMenu(
     bookmarked: Boolean,
     onForward: () -> Unit,
     onNewTab: () -> Unit,
+    onShare: () -> Unit,
     onToggleBookmark: () -> Unit,
     onOpen: (Screen) -> Unit
 ) {
@@ -49,6 +50,7 @@ fun MainMenu(
                 enabled = !tab.isStartPage,
                 onClick = onToggleBookmark
             )
+            MenuRow(R.drawable.ic_share, R.string.share, onClick = onShare)
             MenuRow(R.drawable.ic_bookmark, R.string.bookmarks) { onOpen(Screen.BOOKMARKS) }
             MenuRow(R.drawable.ic_history, R.string.history) { onOpen(Screen.HISTORY) }
             MenuRow(R.drawable.ic_settings, R.string.settings) { onOpen(Screen.SETTINGS) }
