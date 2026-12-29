@@ -59,7 +59,7 @@ fun StartPage(
     onCloseTab: (Long) -> Unit,
     onOpen: (String) -> Unit,
     isPrivate: Boolean,
-    onDownloads: () -> Unit,
+    actions: @Composable () -> Unit,
     list: LazyListState,
     hero: @Composable () -> Unit
 ) {
@@ -74,7 +74,7 @@ fun StartPage(
             if (isPrivate) {
                 item {
                     TopBar(stringResource(R.string.app_name), R.drawable.ic_cactus) {
-                        IconAction(R.drawable.ic_download, stringResource(R.string.downloads), onDownloads)
+                        actions()
                     }
                 }
                 item { SearchBox(onSearch) }

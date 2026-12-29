@@ -68,16 +68,15 @@ val BAR_GAP = 8.dp
 
 private class NavItem(val screen: Screen?, @param:DrawableRes val icon: Int, @param:StringRes val text: Int)
 
-// The tabs button draws the number of tabs instead of an icon
 private val navItems = listOf(
     NavItem(null, R.drawable.ic_home, R.string.home),
-    NavItem(Screen.TABS, 0, R.string.tabs),
+    NavItem(Screen.ADDRESS, R.drawable.ic_search, R.string.search),
     NavItem(Screen.YOU, R.drawable.ic_you, R.string.you)
 )
 
 /** The main places of the app. [onHome] is separate, because home is an empty tab and not a screen. */
 @Composable
-fun NavBar(modifier: Modifier, screen: Screen, atHome: Boolean, tabCount: Int, onHome: () -> Unit, onOpen: (Screen) -> Unit) {
+fun NavBar(modifier: Modifier, screen: Screen, atHome: Boolean, onHome: () -> Unit, onOpen: (Screen) -> Unit) {
     val selected = navItems.indexOfFirst { if (it.screen == null) atHome else it.screen == screen }
     var lastSelected by remember { mutableIntStateOf(0) }
     if (selected >= 0) lastSelected = selected
@@ -107,20 +106,17 @@ fun NavBar(modifier: Modifier, screen: Screen, atHome: Boolean, tabCount: Int, o
                 if (index == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 label = "color"
             )
-            val description = if (item.screen == Screen.TABS) pluralStringResource(R.plurals.open_tabs, tabCount, tabCount) else null
             Column(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
                     .selectable(
                         selected = index == selected, interactionSource = null, indication = null, role = Role.Tab
-                    ) { if (item.screen == null) onHome() else onOpen(item.screen) }
-                    .semantics { if (description != null) stateDescription = description },
+                    ) { if (item.screen == null) onHome() else onOpen(item.screen) },
                 verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (item.screen == Screen.TABS) TabCount(tabCount, color)
-                else Icon(painterResource(item.icon), null, Modifier.size(26.dp), tint = color)
+                Icon(painterResource(item.icon), null, Modifier.size(26.dp), tint = color)
                 Text(
                     stringResource(item.text), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium
@@ -128,6 +124,17 @@ fun NavBar(modifier: Modifier, screen: Screen, atHome: Boolean, tabCount: Int, o
             }
         }
     }
+}
+
+/** Opens the tabs, and shows how many there are. */
+@Composable
+fun TabsButton(count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val name = stringResource(R.string.tabs)
+    val description = pluralStringResource(R.plurals.open_tabs, count, count)
+    IconButton(onClick, modifier.semantics {
+        contentDescription = name
+        stateDescription = description
+    }) { TabCount(count, LocalContentColor.current) }
 }
 
 @Composable
@@ -159,6 +166,8 @@ fun AddressBar(
     onBack: () -> Unit,
     onReload: () -> Unit,
     onStop: () -> Unit,
+    tabCount: Int,
+    onTabs: () -> Unit,
     onMenu: () -> Unit
 ) {
     // Leaves more room for the name of the site
@@ -189,6 +198,7 @@ fun AddressBar(
                 ShieldButton(tab.blocked, blockingHere, onShield)
                 if (tab.loading) IconAction(R.drawable.ic_close, stringResource(R.string.stop), onStop, modifier = narrow)
                 else IconAction(R.drawable.ic_reload, stringResource(R.string.reload), onReload, modifier = narrow)
+                TabsButton(tabCount, onTabs, narrow)
                 IconAction(R.drawable.ic_more, stringResource(R.string.menu), onMenu, modifier = narrow)
             }
             if (tab.loading) {
@@ -225,11 +235,11 @@ private fun ShieldButton(blocked: Int, on: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Downloads and search, for the top of the main screens. */
+/** Downloads and tabs, for the top of the main screens. */
 @Composable
-fun TopActions(onOpen: (Screen) -> Unit) {
+fun TopActions(tabCount: Int, onOpen: (Screen) -> Unit) {
     IconAction(R.drawable.ic_download, stringResource(R.string.downloads), { onOpen(Screen.DOWNLOADS) })
-    IconAction(R.drawable.ic_search, stringResource(R.string.search), { onOpen(Screen.ADDRESS) })
+    TabsButton(tabCount, { onOpen(Screen.TABS) })
 }
 
 @Composable

@@ -166,7 +166,7 @@ fun TabsScreen(
                 engine.newTab(isPrivate = showPrivate)
                 onLeave()
             })
-            TopActions(onOpen)
+            IconAction(R.drawable.ic_download, stringResource(R.string.downloads), { onOpen(Screen.DOWNLOADS) })
         }
         if (engine.canBePrivate) {
             Row(

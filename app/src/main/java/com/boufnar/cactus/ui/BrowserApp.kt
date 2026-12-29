@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -183,7 +184,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         keepPreview()
         showMenu = false
         if (next == Screen.TABS) showPrivateTabs = isPrivate
-        cameFrom = if (screen in withNavBar && next !in withNavBar) screen else Screen.BROWSER
+        cameFrom = if (screen in withNavBar && (next == Screen.TABS || next !in withNavBar)) screen else Screen.BROWSER
         screen = next
     }
 
@@ -198,6 +199,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     }
 
     val canGoBack = tab != null && (tab.canGoBack || state.tabs.any { it.id == tab.parentId })
+    val tabCount = state.tabs.count { it.isPrivate == isPrivate }
     // The first page of a tab was opened from the home page
     val canGoHome = tab != null && !tab.isStartPage && !canGoBack && !viewModel.isFromOutside(tab.id)
     fun goBack() {
@@ -294,7 +296,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                             onCloseTab = viewModel::closeTab,
                             onOpen = ::openPage,
                             isPrivate = isPrivate,
-                            onDownloads = { open(Screen.DOWNLOADS) },
+                            actions = { TopActions(tabCount, ::open) },
                             list = homeList
                         ) {
                             Column(
@@ -302,12 +304,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                                 verticalArrangement = Arrangement.spacedBy(20.dp)
                             ) {
                                 // The search is the box below
-                                Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                                    IconAction(
-                                        R.drawable.ic_download, stringResource(R.string.downloads), { open(Screen.DOWNLOADS) },
-                                        modifier = Modifier.align(Alignment.CenterEnd)
-                                    )
-                                }
+                                Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.End) { TopActions(tabCount, ::open) }
                                 HomeTitle()
                                 SearchBox({ open(Screen.ADDRESS) }, 64.dp)
                                 if (welcomed == false) WelcomeCard(viewModel::closeWelcome)
@@ -358,7 +355,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     viewModel::history, ::openPage, viewModel::deleteHistory, onClose = ::close
                 )
                 Screen.DOWNLOADS -> DownloadsScreen(viewModel, onClose = ::close)
-                Screen.YOU -> YouScreen(history, ::openPage, ::open)
+                Screen.YOU -> YouScreen(history, tabCount, ::openPage, ::open)
                 Screen.SETTINGS -> SettingsScreen(viewModel, onClose = ::close, onLeave = { screen = Screen.BROWSER })
             } } }
         }
@@ -439,13 +436,14 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     onBack = ::goBack,
                     onReload = engine::reload,
                     onStop = engine::stop,
+                    tabCount = tabCount,
+                    onTabs = { open(Screen.TABS) },
                     onMenu = { showMenu = !showMenu }
                 )
                 NavBar(
                     modifier = Modifier.glass(backdrop, glassLevel, glassColor, NAV_HEIGHT / 2),
                     screen = screen,
                     atHome = screen == Screen.BROWSER && tab.isStartPage,
-                    tabCount = state.tabs.count { it.isPrivate == isPrivate },
                     onHome = {
                         keepPreview()
                         showMenu = false

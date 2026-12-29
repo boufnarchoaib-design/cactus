@@ -43,7 +43,7 @@ import com.boufnar.cactus.data.HistoryEntry
 
 /** Everything that was kept: history, bookmarks and downloads, and the way to the settings. */
 @Composable
-fun YouScreen(history: List<HistoryEntry>, onOpenPage: (String) -> Unit, onOpen: (Screen) -> Unit) {
+fun YouScreen(history: List<HistoryEntry>, tabCount: Int, onOpenPage: (String) -> Unit, onOpen: (Screen) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(Modifier.fillMaxSize()) {
         Box(Modifier.background(Brush.verticalGradient(0f to colors.primary.copy(alpha = 0.22f), 0.3f to colors.surface))) {
@@ -55,7 +55,7 @@ fun YouScreen(history: List<HistoryEntry>, onOpenPage: (String) -> Unit, onOpen:
                     .padding(bottom = LocalBottomSpace.current)
             ) {
                 TopBar(stringResource(R.string.app_name), R.drawable.ic_cactus) {
-                    TopActions(onOpen)
+                    TopActions(tabCount, onOpen)
                 }
                 SectionTitle(stringResource(R.string.history)) { onOpen(Screen.HISTORY) }
                 if (history.isEmpty()) {
