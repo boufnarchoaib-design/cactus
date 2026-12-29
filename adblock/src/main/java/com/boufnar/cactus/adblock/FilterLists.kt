@@ -13,7 +13,7 @@ import java.util.TimeZone
 
 /** The filter lists: a copy that comes with the app, and newer ones from the internet. */
 class FilterLists(private val context: Context) {
-    private val folder = File(context.noBackupFilesDir, "filters")
+    private val folder = File(context.noBackupFilesDir, "filters2")
 
     class Loaded(
         val rules: FilterSet,
@@ -22,6 +22,8 @@ class FilterLists(private val context: Context) {
     )
 
     fun load(): Loaded {
+        // Until version 0.3 the saved lists had no rules for hiding elements
+        File(context.noBackupFilesDir, "filters").deleteRecursively()
         val builder = FilterSet.Builder()
         val dates = NAMES.map { name ->
             val saved = File(folder, name)
@@ -62,7 +64,7 @@ class FilterLists(private val context: Context) {
                 connection.inputStream.bufferedReader().forEachLine { line ->
                     val isDate = line.startsWith(VERSION)
                     if (isDate) dated = true
-                    val isRule = FilterSet.isNetworkRule(line)
+                    val isRule = FilterSet.isUsed(line)
                     if (isRule) rules++
                     if (isDate || isRule) output.append(line).append('\n')
                 }

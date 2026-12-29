@@ -6,9 +6,11 @@ class FilterSet private constructor(
     private val thirdPartyHosts: LongArray,
     private val blocking: RuleIndex,
     private val exceptions: RuleIndex,
-    private val pageExceptions: List<Rule>
+    private val pageExceptions: List<Rule>,
+    private val hiding: HidingRules,
+    private val hidingExceptions: List<Pair<Rule, Int>>
 ) {
-    val size: Int get() = hosts.size + thirdPartyHosts.size + blocking.size + exceptions.size + pageExceptions.size
+    val size: Int get() = hosts.size + thirdPartyHosts.size + blocking.size + exceptions.size + pageExceptions.size + hiding.size
 
     /**
      * [pageUrl] is the page that asks, or empty when unknown. [accept] is the request's Accept header.
@@ -21,6 +23,23 @@ class FilterSet private constructor(
         if (rule == null && !blocksHost(target)) return false
         if (rule?.important == true) return true
         return exceptions.find(target) == null && !isExcepted(pageUrl, target.pageHost)
+    }
+
+    /** For a window that the page at [pageUrl] opens with the address [url]. */
+    fun blocksPopup(url: String, pageUrl: String): Boolean {
+        if (!url.startsWith("http", ignoreCase = true)) return false
+        val target = Target(url, Hosts.of(pageUrl), Kind.POPUP)
+        val rule = blocking.find(target) ?: return false
+        return rule.important || exceptions.find(target) == null && !isExcepted(pageUrl, target.pageHost)
+    }
+
+    /** A style sheet that hides the ads and empty ad spaces of a page. */
+    fun hidingStyle(pageUrl: String): String {
+        val host = Hosts.of(pageUrl)
+        if (host.isEmpty()) return ""
+        val page = Target(pageUrl, host, Kind.ALL)
+        val off = hidingExceptions.fold(0) { off, (rule, parts) -> if (rule.matches(page)) off or parts else off }
+        return hiding.styleFor(host, off and Options.HIDE_GENERIC == 0, off and Options.HIDE_SPECIFIC == 0)
     }
 
     private fun blocksHost(target: Target) = Hosts.anySuffix(target.host) { hash ->
@@ -39,11 +58,14 @@ class FilterSet private constructor(
         private val blocking = RuleIndex()
         private val exceptions = RuleIndex()
         private val pageExceptions = mutableListOf<Rule>()
+        private val hiding = HidingRules.Builder()
+        private val hidingExceptions = mutableListOf<Pair<Rule, Int>>()
         // Many rules share the same long list of sites
         private val domains = HashMap<String, Domains>()
 
         /** Adds one line of a list. Comments and rules that WebView can't apply are skipped. */
         fun add(line: String) {
+            if (HidingRules.isHidingRule(line)) return hiding.add(line)
             if (!isNetworkRule(line)) return
             val exception = line.startsWith("@@")
             val text = if (exception) line.substring(2) else line
@@ -69,17 +91,25 @@ class FilterSet private constructor(
             if (exception && options?.wholePage == true) {
                 pageExceptions += Rule(matcher, Kind.ALL, Party.ANY, options.domains, false)
             }
+            if (exception && options != null && options.hidingOff != 0) {
+                hidingExceptions += Rule(matcher, Kind.ALL, Party.ANY, options.domains, false) to options.hidingOff
+            }
             if (options?.kinds != 0) (if (exception) exceptions else blocking).add(rule)
         }
 
-        fun build() = FilterSet(sorted(hosts), sorted(thirdPartyHosts), blocking, exceptions, pageExceptions)
+        fun build() = FilterSet(
+            sorted(hosts), sorted(thirdPartyHosts), blocking, exceptions, pageExceptions, hiding.build(), hidingExceptions
+        )
 
         private fun sorted(hashes: Set<Long>) = hashes.toLongArray().apply { sort() }
     }
 
     companion object {
-        /** False for comments and for rules that hide elements, which this blocker doesn't use. */
-        fun isNetworkRule(line: String): Boolean =
+        /** False for comments and for rules that this blocker can't use. */
+        fun isUsed(line: String): Boolean = isNetworkRule(line) || HidingRules.isHidingRule(line)
+
+        /** False for comments and for rules about the elements of a page. */
+        private fun isNetworkRule(line: String): Boolean =
             line.length > 2 && line[0] != '!' && line[0] != '[' && !COSMETIC.any { it in line }
 
         private val COSMETIC = listOf("##", "#@#", "#?#", "#$#", "#%#")
@@ -108,16 +138,26 @@ class FilterSet private constructor(
 
 /** The part of a rule after the $ sign. */
 internal class Options(
-    val kinds: Int, val party: Party, val domains: Domains?, val important: Boolean, val wholePage: Boolean
+    val kinds: Int, val party: Party, val domains: Domains?, val important: Boolean, val wholePage: Boolean,
+    /** Which hiding rules an exception switches off, as bits. */
+    val hidingOff: Int
 ) {
     companion object {
+        const val HIDE_GENERIC = 1
+        const val HIDE_SPECIFIC = 2
+        private val HIDING = mapOf(
+            "generichide" to HIDE_GENERIC, "ghide" to HIDE_GENERIC, "specifichide" to HIDE_SPECIFIC,
+            "elemhide" to (HIDE_GENERIC or HIDE_SPECIFIC), "document" to (HIDE_GENERIC or HIDE_SPECIFIC),
+            "doc" to (HIDE_GENERIC or HIDE_SPECIFIC)
+        )
         private val KINDS = mapOf(
             "script" to Kind.SCRIPT, "image" to Kind.IMAGE, "stylesheet" to Kind.STYLESHEET, "css" to Kind.STYLESHEET,
             "subdocument" to Kind.SUBDOCUMENT, "frame" to Kind.SUBDOCUMENT, "xmlhttprequest" to Kind.XHR,
             "xhr" to Kind.XHR, "media" to Kind.MEDIA, "font" to Kind.FONT, "websocket" to Kind.WEBSOCKET,
             "ping" to Kind.PING, "object" to Kind.OBJECT, "other" to Kind.OTHER, "all" to Kind.ALL,
-            // About whole pages, pop-ups or hidden elements, not about what a page loads
-            "document" to 0, "doc" to 0, "popup" to 0, "elemhide" to 0, "generichide" to 0, "specifichide" to 0,
+            "popup" to Kind.POPUP,
+            // About whole pages or hidden elements, not about what a page loads
+            "document" to 0, "doc" to 0, "elemhide" to 0, "generichide" to 0, "ghide" to 0, "specifichide" to 0,
             "genericblock" to 0
         )
 
@@ -130,6 +170,7 @@ internal class Options(
             var domains: Domains? = null
             var important = false
             var wholePage = false
+            var hidingOff = 0
             for (raw in text.split(',')) {
                 val option = raw.trim().lowercase()
                 val no = option.startsWith('~')
@@ -140,6 +181,7 @@ internal class Options(
                     kind != null -> {
                         included = included or kind
                         anyIncluded = true
+                        hidingOff = hidingOff or (HIDING[name] ?: 0)
                         if (name == "document" || name == "doc") wholePage = true
                     }
                     name == "third-party" || name == "3p" -> party = if (no) Party.FIRST else Party.THIRD
@@ -153,8 +195,8 @@ internal class Options(
                 }
             }
             val kinds = (if (anyIncluded) included else Kind.ALL) and excluded.inv()
-            if (kinds == 0 && !wholePage) return null
-            return Options(kinds, party, domains, important, wholePage)
+            if (kinds == 0 && !wholePage && hidingOff == 0) return null
+            return Options(kinds, party, domains, important, wholePage, hidingOff)
         }
     }
 }

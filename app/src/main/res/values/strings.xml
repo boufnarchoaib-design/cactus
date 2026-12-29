@@ -5,6 +5,9 @@
     <string name="address_hint">Search or enter address</string>
     <string name="secure">Secure connection</string>
     <string name="not_secure">Connection is not secure</string>
+    <string name="home">Home</string>
+    <string name="search">Search</string>
+    <string name="you">You</string>
     <string name="back">Back</string>
     <string name="forward">Forward</string>
     <string name="reload">Reload</string>
@@ -15,6 +18,17 @@
     <string name="close">Close</string>
     <string name="cancel">Cancel</string>
     <string name="delete">Delete</string>
+
+    <string name="all">All</string>
+    <string name="continue_browsing">Open tabs</string>
+    <string name="recent">Recent</string>
+    <string name="library">Library</string>
+    <string name="fill_in">Edit this address</string>
+    <string name="home_empty">Pages you visit and bookmark appear here.</string>
+    <plurals name="blocked_short">
+        <item quantity="one">%d blocked</item>
+        <item quantity="other">%d blocked</item>
+    </plurals>
 
     <string name="tabs">Tabs</string>
     <plurals name="open_tabs">
@@ -66,7 +80,8 @@
     <string name="version">Version %s</string>
 
     <string name="blocking">Ad and tracker blocking</string>
-    <string name="blocking_text">Stops known ads and trackers before they load</string>
+    <string name="blocking_text">Stops known ads, trackers and pop-ups, and hides the spaces they leave</string>
+    <string name="popup_blocked">Pop-up from %s blocked</string>
     <string name="block_on_site">Block on this site</string>
     <string name="blocking_off_here">Ad blocking is off here</string>
     <string name="blocking_off_everywhere">Ad blocking is switched off in the settings.</string>
@@ -81,7 +96,7 @@
     <string name="filters_updating">Updating…</string>
     <string name="filters_updated">Filter lists updated</string>
     <string name="filters_failed">Couldn\'t update the filter lists</string>
-    <string name="filters_licence">EasyList and EasyPrivacy are made by the EasyList authors (easylist.to) and used under the CC BY-SA 3.0 licence. Rules that hide page elements were removed.</string>
+    <string name="filters_licence">EasyList and EasyPrivacy are made by the EasyList authors (easylist.to) and used under the CC BY-SA 3.0 licence. Rules that Cactus can\'t use were removed.</string>
     <string name="allowed_sites">Sites without blocking</string>
     <string name="block_again">Block on %s again</string>
 

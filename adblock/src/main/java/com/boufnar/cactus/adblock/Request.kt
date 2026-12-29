@@ -13,7 +13,9 @@ internal object Kind {
     const val PING = 256
     const val OBJECT = 512
     const val OTHER = 1024
+    /** Everything a page loads. A new window is something else, so it isn't part of this. */
     const val ALL = 2047
+    const val POPUP = 2048
 
     private val byExtension = mapOf(
         "js" to SCRIPT, "mjs" to SCRIPT, "css" to STYLESHEET, "json" to XHR,

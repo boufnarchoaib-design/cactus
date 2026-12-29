@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.boufnar.cactus.BrowserViewModel
@@ -42,7 +43,7 @@ private const val AUTHOR = "ch-b-dev"
 private const val SOURCE_CODE = "https://github.com/$AUTHOR/cactus"
 
 @Composable
-fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit) {
+fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: () -> Unit) {
     val selected by viewModel.searchEngine.collectAsStateWithLifecycle()
     val glass by viewModel.glass.collectAsStateWithLifecycle()
     var confirmClear by remember { mutableStateOf(false) }
@@ -50,7 +51,7 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit) {
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
 
     OverlayScreen(stringResource(R.string.settings), onClose) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = LocalBottomSpace.current)) {
             SettingsHeading(R.string.search_engine)
             SearchEngine.entries.forEach { engine ->
                 Row(
@@ -95,7 +96,7 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit) {
                 supportingContent = { Text(stringResource(R.string.source_code)) },
                 modifier = Modifier.clickable {
                     viewModel.openInNewTab(SOURCE_CODE)
-                    onClose()
+                    onLeave()
                 }
             )
             Text(
@@ -128,7 +129,7 @@ fun SettingsHeading(@StringRes text: Int) {
     Text(
         stringResource(text),
         Modifier.padding(16.dp),
-        color = MaterialTheme.colorScheme.primary,
-        style = MaterialTheme.typography.titleSmall
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold
     )
 }

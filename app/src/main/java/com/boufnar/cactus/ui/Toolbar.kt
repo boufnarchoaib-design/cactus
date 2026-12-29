@@ -1,6 +1,9 @@
 package com.boufnar.cactus.ui
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -8,11 +11,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -20,90 +28,152 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.boufnar.cactus.R
 import com.boufnar.cactus.engine.TabInfo
+import com.boufnar.cactus.glass.Springs
 
+/** The height of the navigation bar, of the address bar and of the space around them. */
+val NAV_HEIGHT = 66.dp
+val ADDRESS_HEIGHT = 52.dp
+val BAR_GAP = 8.dp
+
+private class NavItem(val screen: Screen?, @param:DrawableRes val icon: Int, @param:StringRes val text: Int)
+
+// The tabs button draws the number of tabs instead of an icon
+private val navItems = listOf(
+    NavItem(null, R.drawable.ic_home, R.string.home),
+    NavItem(Screen.TABS, 0, R.string.tabs),
+    NavItem(Screen.ADDRESS, R.drawable.ic_search, R.string.search),
+    NavItem(Screen.DOWNLOADS, R.drawable.ic_download, R.string.downloads),
+    NavItem(Screen.YOU, R.drawable.ic_you, R.string.you)
+)
+
+/** The main places of the app. [onHome] is separate, because home is an empty tab and not a screen. */
 @Composable
-fun Toolbar(
-    modifier: Modifier,
-    tab: TabInfo,
-    tabCount: Int,
-    canGoBack: Boolean,
-    blockingHere: Boolean,
-    onShield: () -> Unit,
-    onAddress: () -> Unit,
-    onBack: () -> Unit,
-    onForward: () -> Unit,
-    onReload: () -> Unit,
-    onStop: () -> Unit,
-    onNewTab: () -> Unit,
-    onMenu: () -> Unit,
-    onTabs: () -> Unit
-) {
-    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-        // Taps between the buttons must not reach the page
-        Column(modifier.pointerInput(Unit) { detectTapGestures { } }.padding(bottom = 4.dp)) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 30.dp).height(3.dp)) {
-                if (tab.loading) LinearProgressIndicator({ tab.progress / 100f }, Modifier.fillMaxWidth())
+fun NavBar(modifier: Modifier, screen: Screen, atHome: Boolean, tabCount: Int, onHome: () -> Unit, onOpen: (Screen) -> Unit) {
+    val selected = navItems.indexOfFirst { if (it.screen == null) atHome else it.screen == screen }
+    var lastSelected by remember { mutableIntStateOf(0) }
+    if (selected >= 0) lastSelected = selected
+    val position by animateFloatAsState(lastSelected.toFloat(), Springs.lively(), label = "position")
+    val strength by animateFloatAsState(if (selected >= 0) 1f else 0f, Springs.calm(), label = "strength")
+    val glow = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // Taps between the buttons must not reach the page
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(NAV_HEIGHT)
+            .pointerInput(Unit) { detectTapGestures { } }
+            .drawBehind {
+                val inner = size.width - 12.dp.toPx()
+                val along = 6.dp.toPx() + inner * (position + 0.5f) / navItems.size
+                drawCircle(
+                    glow, radius = (size.height / 2 - 3.dp.toPx()) * strength,
+                    center = Offset(if (rtl) size.width - along else along, size.height / 2)
+                )
             }
-            AddressPill(tab, blockingHere, onShield, onAddress, onReload, onStop)
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
+            .padding(horizontal = 6.dp)
+            .selectableGroup()
+    ) {
+        navItems.forEachIndexed { index, item ->
+            val color by animateColorAsState(
+                if (index == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                label = "color"
+            )
+            val description = if (item.screen == Screen.TABS) pluralStringResource(R.plurals.open_tabs, tabCount, tabCount) else null
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .selectable(
+                        selected = index == selected, interactionSource = null, indication = null, role = Role.Tab
+                    ) { if (item.screen == null) onHome() else onOpen(item.screen) }
+                    .semantics { if (description != null) stateDescription = description },
+                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                IconAction(R.drawable.ic_back, stringResource(R.string.back), onBack, enabled = canGoBack)
-                IconAction(R.drawable.ic_forward, stringResource(R.string.forward), onForward, enabled = tab.canGoForward)
-                IconAction(R.drawable.ic_add, stringResource(R.string.new_tab), onNewTab)
-                TabsButton(tabCount) { onTabs() }
-                IconAction(R.drawable.ic_more, stringResource(R.string.menu), onMenu)
+                if (item.screen == Screen.TABS) TabCount(tabCount, color)
+                else Icon(painterResource(item.icon), null, Modifier.size(26.dp), tint = color)
+                Text(
+                    stringResource(item.text), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium
+                )
             }
         }
     }
 }
 
 @Composable
-private fun AddressPill(
+private fun TabCount(count: Int, color: Color) {
+    Box(
+        Modifier
+            .padding(2.dp)
+            .size(22.dp)
+            .border(2.dp, color, RoundedCornerShape(7.dp))
+            .clearAndSetSemantics { },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            if (count > 99) "∞" else count.toString(), color = color,
+            style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center
+        )
+    }
+}
+
+/** The controls of the page on screen. */
+@Composable
+fun AddressBar(
+    modifier: Modifier,
     tab: TabInfo,
+    canGoBack: Boolean,
     blockingHere: Boolean,
     onShield: () -> Unit,
     onAddress: () -> Unit,
+    onBack: () -> Unit,
     onReload: () -> Unit,
-    onStop: () -> Unit
+    onStop: () -> Unit,
+    onMenu: () -> Unit
 ) {
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 5.dp)
-    ) {
-        Row(Modifier.height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.weight(1f).height(48.dp).clickable(onClick = onAddress).padding(start = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (tab.isStartPage) {
-                    Icon(painterResource(R.drawable.ic_search), null, Modifier.size(18.dp))
-                    Text(stringResource(R.string.address_hint), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                } else {
+    // Leaves more room for the name of the site
+    val narrow = Modifier.width(40.dp)
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        Box(modifier.fillMaxWidth().height(ADDRESS_HEIGHT).pointerInput(Unit) { detectTapGestures { } }) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconAction(R.drawable.ic_back, stringResource(R.string.back), onBack, enabled = canGoBack, narrow)
+                Row(
+                    Modifier.weight(1f).fillMaxHeight().clickable(onClick = onAddress).padding(start = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     if (tab.committed || tab.error != null) {
                         Icon(
                             painterResource(if (tab.isSecure) R.drawable.ic_lock else R.drawable.ic_warning),
@@ -112,14 +182,22 @@ private fun AddressPill(
                         )
                     }
                     // The end of the name is what tells a real site from a fake one
-                    Text(displayHost(tab.url), maxLines = 1, overflow = TextOverflow.StartEllipsis)
+                    Text(
+                        displayHost(tab.url), maxLines = 1, overflow = TextOverflow.StartEllipsis,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
+                ShieldButton(tab.blocked, blockingHere, onShield)
+                if (tab.loading) IconAction(R.drawable.ic_close, stringResource(R.string.stop), onStop, modifier = narrow)
+                else IconAction(R.drawable.ic_reload, stringResource(R.string.reload), onReload, modifier = narrow)
+                IconAction(R.drawable.ic_more, stringResource(R.string.menu), onMenu, modifier = narrow)
             }
-            if (!tab.isStartPage) ShieldButton(tab.blocked, blockingHere, onShield)
-            when {
-                tab.isStartPage -> Unit
-                tab.loading -> IconAction(R.drawable.ic_close, stringResource(R.string.stop), onStop)
-                else -> IconAction(R.drawable.ic_reload, stringResource(R.string.reload), onReload)
+            if (tab.loading) {
+                LinearProgressIndicator(
+                    { tab.progress / 100f },
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp).height(3.dp),
+                    trackColor = Color.Transparent
+                )
             }
         }
     }
@@ -133,10 +211,10 @@ private fun ShieldButton(blocked: Int, on: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .height(48.dp)
-            .widthIn(min = 48.dp)
+            .widthIn(min = 40.dp)
             .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 8.dp)
+            .padding(horizontal = 6.dp)
             .clearAndSetSemantics { contentDescription = description },
         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
@@ -149,28 +227,10 @@ private fun ShieldButton(blocked: Int, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TabsButton(count: Int, onClick: () -> Unit) {
-    val description = pluralStringResource(R.plurals.open_tabs, count, count)
-    IconButton(onClick) {
-        Box(
-            Modifier
-                .size(22.dp)
-                .border(2.dp, LocalContentColor.current, RoundedCornerShape(6.dp))
-                .clearAndSetSemantics { contentDescription = description },
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                if (count > 99) "∞" else count.toString(),
-                style = MaterialTheme.typography.labelSmall,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
-
-@Composable
-fun IconAction(@DrawableRes icon: Int, description: String, onClick: () -> Unit, enabled: Boolean = true) {
-    IconButton(onClick, enabled = enabled) { Icon(painterResource(icon), description) }
+fun IconAction(
+    @DrawableRes icon: Int, description: String, onClick: () -> Unit, enabled: Boolean = true, modifier: Modifier = Modifier
+) {
+    IconButton(onClick, modifier, enabled) { Icon(painterResource(icon), description) }
 }
 
 /** The site's name, without "www.". */

@@ -4,17 +4,25 @@ import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -40,11 +48,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.boufnar.cactus.BrowserViewModel
 import com.boufnar.cactus.R
+import com.boufnar.cactus.TabPreview
 import com.boufnar.cactus.data.Bookmark
 import com.boufnar.cactus.data.HistoryEntry
 import com.boufnar.cactus.engine.BrowserState
@@ -62,13 +73,14 @@ fun OverlayScreen(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.safeDrawingPadding()) {
+        Column(Modifier.topInsets().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconAction(R.drawable.ic_back, stringResource(R.string.back), onClose)
                 Text(
                     title,
                     Modifier.weight(1f).padding(start = 8.dp).semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold
                 )
                 actions()
             }
@@ -77,66 +89,71 @@ fun OverlayScreen(
     }
 }
 
+/** Keeps clear of everything but the bottom, where lists run on behind the bars. */
+@Composable
+fun Modifier.topInsets(): Modifier =
+    windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+
+@Composable
+private fun bottomPadding() = PaddingValues(bottom = LocalBottomSpace.current)
+
+/** Without an [icon], the row starts with the sign of its site. */
 @Composable
 fun LinkRow(
     title: String,
     url: String,
-    @DrawableRes icon: Int?,
     onClick: () -> Unit,
-    selected: Boolean = false,
+    @DrawableRes icon: Int? = null,
     action: (@Composable () -> Unit)? = null
 ) {
     ListItem(
-        headlineContent = { Text(title.ifBlank { displayHost(url) }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = if (url.isEmpty()) null else {
-            { Text(url.take(300), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        headlineContent = {
+            Text(
+                title.ifBlank { displayHost(url) }, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontWeight = FontWeight.Medium
+            )
         },
-        leadingContent = icon?.let { { Icon(painterResource(it), null) } },
+        supportingContent = {
+            Text(url.take(300).substringAfter("://"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        leadingContent = { if (icon != null) Icon(painterResource(icon), null) else SiteBadge(url) },
         trailingContent = action,
-        colors = ListItemDefaults.colors(
-            containerColor = if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent
-        ),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickable(onClick = onClick)
     )
 }
 
 @Composable
 private fun EmptyText(text: String) {
-    Text(text, Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(
+        text, Modifier.fillMaxWidth().padding(32.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center
+    )
 }
 
 @Composable
 fun TabsScreen(
     state: BrowserState,
+    previews: Map<Long, TabPreview>,
     onSelect: (Long) -> Unit,
     onCloseTab: (Long) -> Unit,
     onCloseAll: () -> Unit,
-    onNewTab: () -> Unit,
-    onClose: () -> Unit
+    onNewTab: () -> Unit
 ) {
-    OverlayScreen(
-        title = stringResource(R.string.tabs),
-        onClose = onClose,
-        actions = {
+    Surface(Modifier.fillMaxSize()) { Column(Modifier.topInsets()) {
+        TopBar(stringResource(R.string.tabs)) {
             TextButton(onCloseAll) { Text(stringResource(R.string.close_all_tabs)) }
             IconAction(R.drawable.ic_add, stringResource(R.string.new_tab), onNewTab)
         }
-    ) {
         val current = state.tabs.indexOfFirst { it.id == state.currentId }.coerceAtLeast(0)
-        LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState(current)) {
+        LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(current), contentPadding = bottomPadding()) {
             items(state.tabs, key = { it.id }) { tab ->
-                LinkRow(
-                    title = if (tab.isStartPage) stringResource(R.string.new_tab) else tab.title,
-                    url = tab.url,
-                    icon = null,
-                    onClick = { onSelect(tab.id) },
-                    selected = tab.id == state.currentId
-                ) {
-                    IconAction(R.drawable.ic_close, stringResource(R.string.close_tab), { onCloseTab(tab.id) })
+                Box(Modifier.animateItem()) {
+                    TabCard(tab, previews[tab.id], tab.id == state.currentId, { onSelect(tab.id) }, { onCloseTab(tab.id) })
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable
@@ -148,9 +165,9 @@ fun BookmarksScreen(
 ) {
     OverlayScreen(stringResource(R.string.bookmarks), onClose) {
         if (bookmarks.isEmpty()) EmptyText(stringResource(R.string.no_bookmarks))
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomPadding()) {
             items(bookmarks, key = { it.url }) { bookmark ->
-                LinkRow(bookmark.title, bookmark.url, icon = null, onClick = { onOpen(bookmark.url) }) {
+                LinkRow(bookmark.title, bookmark.url, onClick = { onOpen(bookmark.url) }) {
                     IconAction(
                         R.drawable.ic_delete, stringResource(R.string.remove_bookmark), { onDelete(bookmark.url) }
                     )
@@ -176,22 +193,23 @@ fun HistoryScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             placeholder = { Text(stringResource(R.string.search_history)) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
+            shape = CircleShape,
             singleLine = true
         )
         if (entries?.isEmpty() == true) EmptyText(stringResource(R.string.no_history))
         val days = remember(entries) { entries.orEmpty().groupBy { dayName(it.lastVisited) } }
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomPadding()) {
             days.forEach { (day, visits) ->
                 item(key = day) {
                     Text(
                         day,
                         Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp).semantics { heading() },
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.titleSmall
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
                 items(visits, key = { it.url }) { entry ->
-                    LinkRow(entry.title, entry.url, icon = null, onClick = { onOpen(entry.url) }) {
+                    LinkRow(entry.title, entry.url, onClick = { onOpen(entry.url) }) {
                         IconAction(
                             R.drawable.ic_close, stringResource(R.string.remove_from_history), { onDelete(entry.url) }
                         )
@@ -207,7 +225,7 @@ private fun dayName(time: Long): String =
     DateUtils.getRelativeTimeSpanString(time, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS).toString()
 
 @Composable
-fun DownloadsScreen(viewModel: BrowserViewModel, onClose: () -> Unit) {
+fun DownloadsScreen(viewModel: BrowserViewModel) {
     var downloads by remember { mutableStateOf<List<DownloadItem>?>(null) }
     var deleting by remember { mutableStateOf<DownloadItem?>(null) }
     val scope = rememberCoroutineScope()
@@ -219,13 +237,15 @@ fun DownloadsScreen(viewModel: BrowserViewModel, onClose: () -> Unit) {
             delay(1_000)
         }
     }
-    OverlayScreen(stringResource(R.string.downloads), onClose) {
+    Surface(Modifier.fillMaxSize()) { Column(Modifier.topInsets()) {
+        TopBar(stringResource(R.string.downloads))
         if (downloads?.isEmpty() == true) EmptyText(stringResource(R.string.no_downloads))
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomPadding()) {
             items(downloads.orEmpty(), key = { it.id }) { item ->
                 ListItem(
                     headlineContent = { Text(item.name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
                     supportingContent = { Text(downloadStatus(item)) },
+                    leadingContent = { Icon(painterResource(R.drawable.ic_download), null) },
                     trailingContent = {
                         IconAction(R.drawable.ic_delete, stringResource(R.string.delete), { deleting = item })
                     },
@@ -236,7 +256,7 @@ fun DownloadsScreen(viewModel: BrowserViewModel, onClose: () -> Unit) {
                 )
             }
         }
-    }
+    } }
     deleting?.let { item ->
         AlertDialog(
             onDismissRequest = { deleting = null },

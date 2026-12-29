@@ -6,10 +6,11 @@ It has:
 
 - **Address bar** that searches or opens addresses, with suggestions from your history and bookmarks
 - **Tabs** that come back after a restart, with their back list. Only the current tab and up to two others stay in memory.
-- **Ad and tracker blocking** with EasyList and EasyPrivacy, a counter for each page, and a switch for each site. The lists update weekly.
+- **Ad and tracker blocking** with EasyList and EasyPrivacy, a counter for each page, and a switch for each site. It also stops pop-up tabs from known ad sites, and hides the empty spaces that ads leave. The lists update weekly.
 - **Bookmarks, history and downloads**
 - **Choice of search engine:** DuckDuckGo, Google, Bing, Brave Search or Ecosia
-- **Glass look:** a floating toolbar and menu that blur the page behind them, hide while you scroll down, and move with springs. Android 13 and later also bend the page at the edges, Android 12 only blurs, and older phones get a plain translucent look. It can be switched off.
+- **Home, Tabs, Search, Downloads and You** in one floating bar. Home and Tabs show your open tabs as pictures, which are never saved.
+- **Glass look:** floating bars and a menu that blur the page behind them, hide while you scroll down, and move with springs. Android 13 and later also bend the page at the edges, Android 12 only blurs, and older phones get a plain translucent look. It can be switched off.
 - **Light and dark mode**, following the phone
 
 Requires Android 9 or later.
@@ -25,9 +26,9 @@ Some things aren't possible, or not reliable, in a browser based on WebView:
 - Extensions, sync and web push notifications
 - Signing in with Google on many sites, because Google blocks WebView
 - Saving files that a page creates itself (`blob:` and `data:` downloads)
-- Blocking every ad. YouTube ads often get through, blocked ads can leave empty spaces, pop-up tabs opened by a tap aren't blocked, and WebView doesn't say what kind of file a page asks for, so some rules are applied by a best guess.
+- Blocking every ad. YouTube ads often get through, some new pop-ups and ad spaces aren't on the lists yet, and WebView doesn't say what kind of file a page asks for, so some rules are applied by a best guess.
 
-On pages that scroll inside a part of the page, the toolbar stays in place, because WebView doesn't report that scrolling.
+On pages that scroll inside a part of the page, the bars stay in place, because WebView doesn't report that scrolling.
 
 Pages can't use the camera, microphone or location. Pages with an invalid certificate can't be opened.
 
@@ -54,7 +55,7 @@ To sign a release build, create `AndroidKeys/cactus/keystore.properties` in your
 | Module | Contents |
 | --- | --- |
 | `app` | Screens, and the code that connects the other modules |
-| `engine` | WebView, tabs, downloads, and the `RequestFilter` interface
+| `engine` | WebView, tabs, downloads, and the `RequestFilter` interface |
 | `adblock` | Filter lists, their updates, and the rule matcher |
 | `glass` | The glass look: blur, lens effect and springs |
 | `data` | Bookmarks, history and open tabs (Room), settings (DataStore) |
@@ -63,7 +64,7 @@ To sign a release build, create `AndroidKeys/cactus/keystore.properties` in your
 
 ## Filter lists
 
-EasyList and EasyPrivacy are made by the [EasyList authors](https://easylist.to/) and used under the [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) licence. The copies in this project are shortened: comments and rules that hide page elements were removed.
+EasyList and EasyPrivacy are made by the [EasyList authors](https://easylist.to/) and used under the [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) licence. The copies in this project are shortened: comments and rules that Cactus can't use were removed.
 
 ## Author
 

@@ -11,9 +11,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -50,33 +52,28 @@ fun AddressEditor(
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     LaunchedEffect(field.text) {
-        suggestions = if (field.text == url) emptyList() else suggest(field.text)
+        suggestions = if (field.text == url && url.isNotEmpty()) emptyList() else suggest(field.text)
     }
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding()) {
-            // The best match sits right above the keyboard
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout = true) {
-                items(suggestions, key = { it.url }) { item ->
-                    LinkRow(
-                        title = item.title,
-                        url = item.url,
-                        icon = if (item.bookmarked) R.drawable.ic_bookmark else R.drawable.ic_history,
-                        onClick = { onGo(item.url) }
-                    )
-                }
-            }
-            OutlinedTextField(
+            TextField(
                 value = field,
                 onValueChange = { field = it },
-                modifier = Modifier.fillMaxWidth().padding(12.dp).focusRequester(focus),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).focusRequester(focus),
+                leadingIcon = { IconAction(R.drawable.ic_back, stringResource(R.string.back), onClose) },
                 placeholder = { Text(stringResource(R.string.address_hint)) },
                 trailingIcon = {
-                    if (field.text.isEmpty()) IconAction(R.drawable.ic_close, stringResource(R.string.close), onClose)
-                    else IconAction(R.drawable.ic_close, stringResource(R.string.clear), { field = TextFieldValue() })
+                    if (field.text.isNotEmpty()) IconAction(R.drawable.ic_close, stringResource(R.string.clear), { field = TextFieldValue() })
                 },
                 textStyle = MaterialTheme.typography.bodyLarge,
                 shape = CircleShape,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent
+                ),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.None,
@@ -86,6 +83,21 @@ fun AddressEditor(
                 ),
                 keyboardActions = KeyboardActions(onGo = { if (field.text.isNotBlank()) onGo(field.text) })
             )
+            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                items(suggestions, key = { it.url }) { item ->
+                    LinkRow(
+                        title = item.title,
+                        url = item.url,
+                        icon = if (item.bookmarked) R.drawable.ic_bookmark else R.drawable.ic_history,
+                        onClick = { onGo(item.url) }
+                    ) {
+                        IconAction(
+                            R.drawable.ic_fill_in, stringResource(R.string.fill_in),
+                            { field = TextFieldValue(item.url, TextRange(item.url.length)) }
+                        )
+                    }
+                }
+            }
         }
     }
 }

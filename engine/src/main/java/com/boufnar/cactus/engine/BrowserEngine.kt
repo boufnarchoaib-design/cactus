@@ -34,6 +34,7 @@ import androidx.webkit.WebViewFeature
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.net.URISyntaxException
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -82,11 +83,22 @@ class BrowserEngine(
         @Volatile var shown = Load("")
         @Volatile var next: Load? = null
         val countPending = AtomicBoolean()
+        /** Set until a new window has its first page, because the filter can still stop it. */
+        @Volatile var popup: Popup? = null
+    }
+
+    /** Where a new window came from. */
+    private class Popup(val openerId: Long, val pageUrl: String, val linkUrl: String?) {
+        var shown = false
     }
 
     /** One visit to a page. Used on WebView's network threads too. */
     private class Load(@Volatile var url: String) {
         val blocked = AtomicInteger()
+        /** Blocked addresses whose empty places in the page are still to be hidden. */
+        val toHide = ConcurrentLinkedQueue<String>()
+        /** True once the styles that hide ads were added. */
+        var styled = false
     }
 
     init {
@@ -94,6 +106,14 @@ class BrowserEngine(
     }
 
     // Tabs
+
+    /** Goes to an empty tab, and only opens one when there is none. */
+    fun goHome() {
+        val current = _state.value.current
+        if (current?.isStartPage == true) return
+        val empty = _state.value.tabs.lastOrNull { it.isStartPage }
+        if (empty != null) select(empty.id) else newTab()
+    }
 
     /** Brings back the tabs of the last session, or opens a new one. Call this once, before anything else. */
     fun restore(tabs: List<SavedTab>, currentId: Long?) {
@@ -216,6 +236,18 @@ class BrowserEngine(
     /** Scrolls to the text field in use, which the keyboard may have covered. */
     fun revealFocus() {
         currentPage()?.view?.evaluateJavascript("var e = document.activeElement; if (e && e.scrollIntoViewIfNeeded) e.scrollIntoViewIfNeeded()", null)
+    }
+
+    /** To be called when the filter has new rules, for pages that opened before it was ready. */
+    fun hideAds() = pages.values.forEach(::hideAds)
+
+    /** Runs at several moments, because the filter may not be ready at the first. */
+    private fun hideAds(page: Page) {
+        val load = page.shown
+        if (load.styled || !AddressInput.isWebUrl(load.url)) return
+        val style = filter?.hidingStyle(load.url) ?: return
+        load.styled = true
+        if (style.isNotEmpty()) page.view.evaluateJavascript(PageScripts.addStyle(style), null)
     }
 
     /** The height of the whole page in pixels, or 0 without a page. */
@@ -382,6 +414,16 @@ class BrowserEngine(
         "text/plain", "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(ByteArray(0))
     )
 
+    /** Shows a new window that the filter let through, unless another tab was opened meanwhile. */
+    private fun showPopup(id: Long, arrived: Boolean) {
+        val page = pages[id] ?: return
+        val popup = page.popup ?: return
+        if (arrived) page.popup = null
+        if (popup.shown) return
+        popup.shown = true
+        if (_state.value.currentId == popup.openerId) select(id)
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun createPage(id: Long): Page {
         val view = PageView(context)
@@ -462,7 +504,8 @@ class BrowserEngine(
 
     private fun openApp(id: Long, url: String) {
         val tab = tab(id) ?: return
-        if (id != _state.value.currentId) return
+        val currentId = _state.value.currentId
+        if (id != currentId && pages[id]?.popup?.openerId != currentId) return
         val scheme = url.toUri().scheme?.lowercase()
         if (scheme == null || scheme in PRIVATE_SCHEMES) return
         val intent = try {
@@ -485,6 +528,8 @@ class BrowserEngine(
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url.toString()
             if (AddressInput.isWebUrl(url)) {
+                // Ads often open a harmless address first, which then redirects
+                if (request.isForMainFrame && isBlockedPopup(url)) return true
                 if (request.isForMainFrame) page.mainUrl = url
                 return false
             }
@@ -498,6 +543,7 @@ class BrowserEngine(
             if (filter == null) return null
             val url = request.url.toString()
             if (request.isForMainFrame) {
+                if (isBlockedPopup(url)) return emptyResponse()
                 page.next = Load(url)
                 return null
             }
@@ -505,6 +551,7 @@ class BrowserEngine(
             val load = page.next ?: page.shown
             if (!filter.shouldBlock(FilterRequest(url, load.url, request.header("Accept")))) return null
             load.blocked.incrementAndGet()
+            load.toHide += url
             showCount()
             return emptyResponse()
         }
@@ -514,8 +561,29 @@ class BrowserEngine(
             if (!page.countPending.compareAndSet(false, true)) return
             Handler(Looper.getMainLooper()).postDelayed({
                 page.countPending.set(false)
-                if (pages[id] === page) change(id) { it.copy(blocked = page.shown.blocked.get()) }
+                if (pages[id] !== page) return@postDelayed
+                change(id) { it.copy(blocked = page.shown.blocked.get()) }
+                val urls = generateSequence { page.shown.toHide.poll() }.toSet()
+                if (urls.isNotEmpty()) page.view.evaluateJavascript(PageScripts.hideBlocked(urls), null)
             }, COUNT_DELAY)
+        }
+
+        /** Called on network threads too. Closes the new window again when the filter doesn't want it. */
+        private fun isBlockedPopup(url: String): Boolean {
+            val popup = page.popup ?: return false
+            if (filter?.shouldBlockPopup(PopupRequest(url, popup.pageUrl, popup.linkUrl)) != true) return false
+            Handler(Looper.getMainLooper()).post {
+                // Several requests of one window can end up here
+                if (page.popup == null || pages[id] !== page) return@post
+                page.popup = null
+                close(id)
+                pages[popup.openerId]?.shown?.let { shown ->
+                    shown.blocked.incrementAndGet()
+                    change(popup.openerId) { it.copy(blocked = shown.blocked.get()) }
+                }
+                listener.onPopupBlocked(url)
+            }
+            return true
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
@@ -528,6 +596,8 @@ class BrowserEngine(
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
             page.shown.url = url
+            hideAds(page)
+            if (page.popup != null && AddressInput.isWebUrl(url)) showPopup(id, arrived = true)
             change(id) { it.copy(url = url, committed = true) }
             updateNavigation(id)
             if (isReload || !AddressInput.isWebUrl(url) || tab(id)?.error != null) return
@@ -535,7 +605,10 @@ class BrowserEngine(
             listener.onVisited(url, view.title.orEmpty().takeUnless { it in url }.orEmpty())
         }
 
+        override fun onPageCommitVisible(view: WebView, url: String) = hideAds(page)
+
         override fun onPageFinished(view: WebView, url: String) {
+            hideAds(page)
             // Left over when a page was stopped before it answered
             page.next = null
             change(id) { it.copy(loading = false) }
@@ -544,6 +617,7 @@ class BrowserEngine(
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (request.isForMainFrame) {
+                showPopup(id, arrived = true)
                 fail(PageError(PageError.Kind.CONNECTION, request.url.toString(), error.description.toString()))
             }
         }
@@ -581,12 +655,15 @@ class BrowserEngine(
 
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, result: Message): Boolean {
             if (!isUserGesture || id != _state.value.currentId) return false
+            val link = view.hitTestResult.takeIf { it.type == WebView.HitTestResult.SRC_ANCHOR_TYPE }?.extra
             val tab = addTab(parentId = id)
             change(tab.id) { it.copy(isStartPage = false, loading = true) }
             val page = createPage(tab.id)
+            page.popup = Popup(id, tab(id)?.url.orEmpty(), link)
             (result.obj as WebView.WebViewTransport).webView = page.view
             result.sendToTarget()
-            select(tab.id)
+            // Shown when its page arrives. Pages can also fill a window themselves, without an address.
+            Handler(Looper.getMainLooper()).postDelayed({ showPopup(tab.id, arrived = false) }, POPUP_DELAY)
             return true
         }
 
@@ -614,6 +691,7 @@ class BrowserEngine(
     private companion object {
         const val MAX_PAUSED = 2
         const val COUNT_DELAY = 250L
+        const val POPUP_DELAY = 1_200L
         val PRIVATE_SCHEMES = setOf("file", "content", "javascript", "data", "blob", "about")
     }
 }

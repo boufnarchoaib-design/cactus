@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -96,10 +97,13 @@ fun Modifier.backdropSource(backdrop: Backdrop): Modifier = this
 @Composable
 fun Modifier.glass(backdrop: Backdrop, level: GlassLevel, color: Color, corner: Dp): Modifier {
     val shape = RoundedCornerShape(corner)
+    // White light on the rim can't be seen on white glass, so that gets a soft shadow
+    val rim = if (color.luminance() > 0.5f) Color.Black else Color.White
+    val strength = if (color.luminance() > 0.5f) 0.5f else 1f
     val highlight = Brush.verticalGradient(
-        0f to Color.White.copy(alpha = 0.45f),
-        0.35f to Color.White.copy(alpha = 0.10f),
-        1f to Color.White.copy(alpha = 0.22f)
+        0f to rim.copy(alpha = 0.45f * strength),
+        0.35f to rim.copy(alpha = 0.10f),
+        1f to rim.copy(alpha = 0.22f)
     )
     val edge = border(1.dp, highlight, shape).clip(shape)
     if (level == GlassLevel.PLAIN || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {

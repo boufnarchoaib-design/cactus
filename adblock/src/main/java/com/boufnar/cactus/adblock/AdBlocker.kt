@@ -53,6 +53,23 @@ class AdBlocker(context: Context, private val scope: CoroutineScope) {
         return rules?.blocks(url, pageUrl, accept) == true
     }
 
+    /**
+     * For a window that a tap on the page at [pageUrl] opened. [linkUrl] is the link that was tapped, if there was one.
+     * A link that also opens a window of an unrelated site is a common trick of ads that no list knows yet.
+     */
+    fun shouldBlockPopup(url: String, pageUrl: String, linkUrl: String?): Boolean {
+        val settings = settings ?: return false
+        if (!settings.enabled || isAllowed(pageUrl, settings.allowedSites)) return false
+        return rules?.blocksPopup(url, pageUrl) == true || isHijacked(url, pageUrl, linkUrl)
+    }
+
+    /** The style sheet that hides ad spaces on a page. Null while the lists load, empty when nothing is hidden. */
+    fun hidingStyle(pageUrl: String): String? {
+        val settings = settings ?: return null
+        if (!settings.enabled || isAllowed(pageUrl, settings.allowedSites)) return ""
+        return rules?.hidingStyle(pageUrl)
+    }
+
     /** Downloads the lists when they are a week old. */
     fun updateIfOld() {
         scope.launch {
@@ -79,6 +96,15 @@ class AdBlocker(context: Context, private val scope: CoroutineScope) {
         private const val MAX_WAIT_SECONDS = 5L
         private const val HOUR = 3_600_000L
         private const val WEEK = 7 * 24 * HOUR
+
+        internal fun isHijacked(url: String, pageUrl: String, linkUrl: String?): Boolean {
+            if (linkUrl == null) return false
+            // Links without a target of their own are buttons, and those may open anything
+            if (linkUrl.substringBefore('#') == pageUrl.substringBefore('#')) return false
+            val link = Hosts.site(Hosts.of(linkUrl))
+            val opened = Hosts.site(Hosts.of(url))
+            return link.isNotEmpty() && opened.isNotEmpty() && opened != link && opened != Hosts.site(Hosts.of(pageUrl))
+        }
 
         /** The name a site is saved under when its ads are allowed. */
         fun siteOf(url: String): String = Hosts.of(url).removePrefix("www.")

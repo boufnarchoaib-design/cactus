@@ -34,11 +34,15 @@ fun MainMenu(
     modifier: Modifier,
     tab: TabInfo,
     bookmarked: Boolean,
+    onForward: () -> Unit,
+    onNewTab: () -> Unit,
     onToggleBookmark: () -> Unit,
     onOpen: (Screen) -> Unit
 ) {
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         Column(modifier.width(240.dp).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+            MenuRow(R.drawable.ic_forward, R.string.forward, enabled = tab.canGoForward, onClick = onForward)
+            MenuRow(R.drawable.ic_add, R.string.new_tab, onClick = onNewTab)
             MenuRow(
                 if (bookmarked) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
                 if (bookmarked) R.string.remove_bookmark else R.string.add_bookmark,
@@ -47,7 +51,6 @@ fun MainMenu(
             )
             MenuRow(R.drawable.ic_bookmark, R.string.bookmarks) { onOpen(Screen.BOOKMARKS) }
             MenuRow(R.drawable.ic_history, R.string.history) { onOpen(Screen.HISTORY) }
-            MenuRow(R.drawable.ic_download, R.string.downloads) { onOpen(Screen.DOWNLOADS) }
             MenuRow(R.drawable.ic_settings, R.string.settings) { onOpen(Screen.SETTINGS) }
         }
     }

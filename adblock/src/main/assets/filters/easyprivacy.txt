@@ -1,4 +1,4 @@
-! Version: 202612291553
+! Version: 202612292117
 &&sub19=undefined&sub20=undefined
 &action=js_stats
 &ev=PageView&
@@ -8346,6 +8346,7 @@ omni.soundestlink.com$image
 ||masseurexpress.com^
 ||massivemark.com^
 ||masterenter.com^
+||matelike.com^
 ||materialisticmoon.com^
 ||materialmilk.com^
 ||materialparcel.com^
@@ -8667,6 +8668,7 @@ omni.soundestlink.com$image
 ||piquantvortex.com^
 ||piratekarma.com^
 ||pitmanmusic.com^
+||pitykitty.com^
 ||pivotfresh.com^
 ||pixeledhub.com^
 ||pixelmoonstudio.com^
@@ -8909,6 +8911,7 @@ omni.soundestlink.com$image
 ||retrievemint.com^
 ||retrocrypt.com^
 ||retrorays.com^
+||retrorecap.com^
 ||reversetickets.com^
 ||reviewacousticguitar.com^
 ||revivalvoice.com^
@@ -9096,6 +9099,7 @@ omni.soundestlink.com$image
 ||shirtsidewalk.com^
 ||shiveringspot.com^
 ||shiverscissors.com^
+||shoalgames.com^
 ||shockinggrass.com^
 ||shockingship.com^
 ||shoeboxclubhouse.com^
@@ -9109,6 +9113,7 @@ omni.soundestlink.com$image
 ||sicksmash.com^
 ||siderain.com^
 ||sidetrades.com^
+||sierraflow.net^
 ||sierrakermit.com^
 ||sigmawizard.com^
 ||signalartists.com^
@@ -9533,6 +9538,7 @@ omni.soundestlink.com$image
 ||toolcapital.com^
 ||toolforthought.com^
 ||topcrazypress.com^
+||topfishingadvice.com^
 ||topicalcartel.com^
 ||topicjungle.com^
 ||topicspin.com^
@@ -18288,6 +18294,8 @@ $third-party,xmlhttprequest,domain=opensubtitles.org
 ||bing.com/fd/ls/lsp.aspx
 ||bing.com^*/glinkping.aspx$ping,xmlhttprequest
 ||bing.com^*/GLinkPingPost.aspx$ping,xmlhttprequest
+###cxense-recs-in-article
+##.embed-responsive-trendmd
 ||aliyuncs.com/r.png
 ||gj.mmstat.com^
 ||oneid.mmstat.com^
@@ -18615,11 +18623,15 @@ $csp=child-src 'none'; frame-src *; worker-src 'none',domain=thepiratebay.org|vi
 ||targetfax.com^$redirect=noopjs,script
 ||ubiquitoussea.com^$redirect=noopjs,script
 ||unloadyourself.com^$redirect=noopjs,script
+anikore.jp##html[class^="loading"]:style(visibility: visible !important;)
 ||void.nicopr.fr/rec$method=POST
 ||googletagmanager.com/gtag/js$important,redirect=googletagmanager_gtm.js,script,xmlhttprequest,domain=redstoneonline.jp
 ||clarity.ms/tag/$important,script,domain=phileweb.com
+e-begin.jp##.inviewSection:not(.is-show):style(transform: translateY(0) !important; opacity: 1 !important;)
+mustar.meitetsu.co.jp##body[style="opacity: 0;"]:style(opacity: 1 !important;)
 ||googletagmanager.com/gtm.js$important,domain=mustar.meitetsu.co.jp
 ||ncbi.nlm.nih.gov/core/pinger/pinger.js
+bitdefender.com##body[style="opacity: 0;"]:style(opacity: 1 !important;)
 ||sstats.bitdefender.com^$important,redirect=noop.txt,xmlhttprequest
 ||r10s.jp/com/img/home/t.gif?$image,important,redirect=1x1.gif,domain=24.rakuten.co.jp
 ||googletagmanager.com/gtm.js$important,domain=nexon.com

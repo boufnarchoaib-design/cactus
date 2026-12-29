@@ -66,4 +66,6 @@ interface EngineListener {
     fun onTitle(url: String, title: String)
     /** The page offered a file that Android's download manager can't fetch. */
     fun onDownloadUnsupported()
+    /** A tap tried to open [url] in a new tab, and the filter stopped it. */
+    fun onPopupBlocked(url: String)
 }

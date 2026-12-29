@@ -1,5 +1,11 @@
 package com.boufnar.cactus.ui
 
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
+import android.view.Window
 import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
@@ -17,10 +23,13 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
@@ -34,10 +43,14 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -50,7 +63,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -60,6 +75,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.createBitmap
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -80,7 +97,10 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
-enum class Screen { BROWSER, ADDRESS, TABS, BOOKMARKS, HISTORY, DOWNLOADS, SETTINGS }
+enum class Screen { BROWSER, ADDRESS, TABS, BOOKMARKS, HISTORY, DOWNLOADS, YOU, SETTINGS }
+
+/** The screens that keep the navigation bar. */
+private val withNavBar = setOf(Screen.BROWSER, Screen.TABS, Screen.DOWNLOADS, Screen.YOU)
 
 @Composable
 fun BrowserApp(viewModel: BrowserViewModel) {
@@ -102,7 +122,11 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val scroll = remember(density) { ToolbarScroll(with(density) { 24.dp.toPx() }) }
     val touchExploration = rememberTouchExploration()
     var showMenu by remember { mutableStateOf(false) }
-    var toolbarHeight by remember { mutableIntStateOf(0) }
+    val activity = LocalActivity.current
+    val history by remember { viewModel.history("") }.collectAsStateWithLifecycle(emptyList())
+    // Screens that were opened from You go back there
+    var cameFrom by rememberSaveable { mutableStateOf(Screen.BROWSER) }
+    val inset = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues().calculateBottomPadding()
     var height by remember { mutableIntStateOf(0) }
     // Null only for a moment at launch, while the tabs load
     val tab = state.current
@@ -110,11 +134,35 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     LaunchedEffect(Unit) {
         viewModel.messages.collect { message ->
             snackbar.currentSnackbarData?.dismiss()
-            snackbar.showSnackbar(
+            val result = snackbar.showSnackbar(
                 if (message.argument == null) resources.getString(message.text)
-                else resources.getString(message.text, message.argument)
+                else resources.getString(message.text, message.argument),
+                actionLabel = message.openUrl?.let { resources.getString(R.string.open) },
+                duration = SnackbarDuration.Short
             )
+            if (result == SnackbarResult.ActionPerformed) {
+                message.openUrl?.let { engine.newTab(it, parentId = engine.state.value.currentId) }
+            }
         }
+    }
+
+    /** Keeps a picture of the page for the list of tabs, just before something covers it. */
+    fun keepPreview() {
+        val shown = state.current ?: return
+        if (screen != Screen.BROWSER || shown.isStartPage || !shown.committed || shown.error != null || showMenu) return
+        takePreview(activity?.window ?: return) { viewModel.setPreview(shown, it) }
+    }
+
+    fun open(next: Screen) {
+        keepPreview()
+        showMenu = false
+        cameFrom = if (screen == Screen.YOU && next !in withNavBar) Screen.YOU else Screen.BROWSER
+        screen = next
+    }
+
+    fun close() {
+        screen = cameFrom
+        cameFrom = Screen.BROWSER
     }
 
     fun openPage(url: String) {
@@ -125,16 +173,20 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val canGoBack = tab != null && (tab.canGoBack || state.tabs.any { it.id == tab.parentId })
     BackHandler(enabled = screen == Screen.BROWSER && canGoBack) { engine.goBack() }
     BackHandler(enabled = showMenu) { showMenu = false }
-    BackHandler(enabled = screen != Screen.BROWSER) { screen = Screen.BROWSER }
+    BackHandler(enabled = screen != Screen.BROWSER) { close() }
 
     // Pages that scroll run on behind the glass. Others end above it, so it can't cover their buttons.
     var runsBehind by remember(tab?.id) { mutableStateOf(false) }
     LaunchedEffect(tab?.id, tab?.url) { scroll.show() }
+    val onPage = screen == Screen.BROWSER && tab?.isStartPage == false
+    val navSpace = inset + BAR_GAP + NAV_HEIGHT
+    val pageSpace = navSpace + BAR_GAP + ADDRESS_HEIGHT
+    val pageSpacePx = with(density) { pageSpace.roundToPx() }
     LaunchedEffect(tab?.id, height) {
         var before = false
         while (tab != null) {
             // A page as tall as the screen would otherwise switch back and forth
-            val now = height > 0 && engine.pageHeightOf(tab.id) > height + toolbarHeight / 4
+            val now = height > 0 && engine.pageHeightOf(tab.id) > height + pageSpacePx / 4
             if (now == before && now != runsBehind) {
                 runsBehind = now
                 if (!now) scroll.show()
@@ -151,7 +203,8 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         delay(400)
         engine.revealFocus()
     }
-    val hideToolbar = typing || behind && scroll.hidden && !showMenu && !touchExploration
+    val hideToolbar = screen !in withNavBar || screen == Screen.BROWSER &&
+        (typing || behind && scroll.hidden && !showMenu && !touchExploration)
     val toolbarShift by animateFloatAsState(if (hideToolbar) 1f else 0f, Springs.calm(), label = "toolbar")
 
     // A tab slides in from the side it has in the list
@@ -168,19 +221,17 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        if (tab != null) {
-            val toolbarSpace = with(density) { toolbarHeight.toDp() }
-            Box(
+        // The glass shows all of this, so every screen has to be in here
+        Box(Modifier.fillMaxSize().backdropSource(backdrop).background(MaterialTheme.colorScheme.surface)) {
+            if (tab != null) Box(
                 Modifier
                     .fillMaxSize()
-                    .backdropSource(backdrop)
-                    .background(MaterialTheme.colorScheme.surface)
                     .windowInsetsPadding(
                         WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
                     )
                     .imePadding()
                     .onSizeChanged { height = it.height }
-                    .padding(bottom = if (behind || typing || tab.isStartPage) 0.dp else toolbarSpace)
+                    .padding(bottom = if (behind || typing || tab.isStartPage) 0.dp else pageSpace)
                     .graphicsLayer {
                         translationX = arrival.value * size.width * 0.25f
                         alpha = 1f - abs(arrival.value).coerceIn(0f, 1f)
@@ -188,11 +239,71 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             ) {
                 val error = tab.error
                 when {
-                    tab.isStartPage -> StartPage(bookmarks, bottomSpace = toolbarSpace, onOpen = ::openPage)
+                    tab.isStartPage -> CompositionLocalProvider(
+                        LocalBottomSpace provides navSpace + 12.dp, LocalContentColor provides MaterialTheme.colorScheme.onSurface
+                    ) {
+                        StartPage(
+                            state.tabs, viewModel.previews, bookmarks, history,
+                            onSearch = { open(Screen.ADDRESS) },
+                            onSelectTab = engine::select,
+                            onCloseTab = engine::close,
+                            onOpen = ::openPage
+                        )
+                    }
                     error != null -> ErrorPage(error, onRetry = engine::reload)
                     else -> WebPage(engine, tab, visible = screen == Screen.BROWSER, onScroll = scroll::onScroll)
                 }
             }
+            val screenSpace = if (screen in withNavBar) navSpace + 12.dp else inset
+            CompositionLocalProvider(LocalBottomSpace provides screenSpace) { AnimatedContent(
+                targetState = screen,
+                transitionSpec = {
+                    (slideInVertically(Springs.lively()) { it / 8 } + fadeIn(Springs.calm()))
+                        .togetherWith(slideOutVertically(Springs.calm()) { it / 8 } + fadeOut(Springs.calm()))
+                },
+                label = "screen"
+            ) { shown -> when (shown) {
+                // Must fill the screen, or the others would animate their size
+                Screen.BROWSER -> Spacer(Modifier.fillMaxSize())
+                Screen.ADDRESS -> AddressEditor(
+                    url = tab?.url.orEmpty(),
+                    suggest = viewModel::suggestions,
+                    onGo = {
+                        viewModel.openTyped(it)
+                        screen = Screen.BROWSER
+                    },
+                    onClose = ::close
+                )
+                Screen.TABS -> TabsScreen(
+                    state = state,
+                    previews = viewModel.previews,
+                    onSelect = {
+                        engine.select(it)
+                        screen = Screen.BROWSER
+                    },
+                    onCloseTab = engine::close,
+                    onCloseAll = {
+                        engine.closeAll()
+                        screen = Screen.BROWSER
+                    },
+                    onNewTab = {
+                        engine.newTab()
+                        screen = Screen.BROWSER
+                    }
+                )
+                Screen.BOOKMARKS -> BookmarksScreen(
+                    bookmarks, ::openPage, viewModel::deleteBookmark, onClose = ::close
+                )
+                Screen.HISTORY -> HistoryScreen(
+                    viewModel::history, ::openPage, viewModel::deleteHistory, onClose = ::close
+                )
+                Screen.DOWNLOADS -> DownloadsScreen(viewModel)
+                Screen.YOU -> YouScreen(history, ::openPage, ::open)
+                Screen.SETTINGS -> SettingsScreen(viewModel, onClose = ::close, onLeave = { screen = Screen.BROWSER })
+            } } }
+        }
+
+        if (tab != null) {
             if (showMenu) {
                 Box(
                     Modifier.fillMaxSize().clickable(
@@ -207,7 +318,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(end = 12.dp, bottom = 128.dp),
+                    .padding(end = 16.dp, bottom = pageSpace - inset + BAR_GAP),
                 enter = scaleIn(Springs.lively(), 0.6f, TransformOrigin(0.9f, 1f)) + fadeIn(Springs.calm()),
                 exit = scaleOut(Springs.calm(), 0.8f, TransformOrigin(0.9f, 1f)) + fadeOut(Springs.calm())
             ) {
@@ -215,95 +326,64 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     modifier = Modifier.glass(backdrop, glassLevel, glassColor, 24.dp),
                     tab = tab,
                     bookmarked = bookmarks.any { it.url == tab.url },
+                    onForward = {
+                        showMenu = false
+                        engine.goForward()
+                    },
+                    onNewTab = {
+                        keepPreview()
+                        showMenu = false
+                        engine.newTab()
+                    },
                     onToggleBookmark = {
                         showMenu = false
                         viewModel.toggleBookmark(tab)
                     },
-                    onOpen = {
-                        showMenu = false
-                        screen = it
-                    }
+                    onOpen = ::open
                 )
             }
-            if (toolbarShift < 0.99f) Box(
+            if (toolbarShift < 0.99f) Column(
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .offset { IntOffset(0, (toolbarShift * toolbarHeight).roundToInt()) }
-                    .onSizeChanged { toolbarHeight = it.height }
+                    .offset { IntOffset(0, (toolbarShift * pageSpacePx).roundToInt()) }
                     .windowInsetsPadding(
                         WindowInsets.systemBars.union(WindowInsets.displayCutout)
                             .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
                     )
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                    .widthIn(max = 560.dp)
+                    .padding(start = 14.dp, end = 14.dp, bottom = BAR_GAP)
+                    .widthIn(max = 560.dp),
+                verticalArrangement = Arrangement.spacedBy(BAR_GAP)
             ) {
-                Toolbar(
-                    modifier = Modifier.glass(backdrop, glassLevel, glassColor, 30.dp),
+                if (onPage) AddressBar(
+                    modifier = Modifier.glass(backdrop, glassLevel, glassColor, ADDRESS_HEIGHT / 2),
                     tab = tab,
-                    tabCount = state.tabs.size,
                     canGoBack = canGoBack,
                     blockingHere = blocking.enabled && !AdBlocker.isAllowed(tab.url, blocking.allowedSites),
                     onShield = { showShield = true },
-                    onAddress = { screen = Screen.ADDRESS },
+                    onAddress = { open(Screen.ADDRESS) },
                     onBack = { engine.goBack() },
-                    onForward = engine::goForward,
                     onReload = engine::reload,
                     onStop = engine::stop,
-                    onNewTab = { engine.newTab() },
-                    onMenu = { showMenu = !showMenu },
-                    onTabs = { screen = Screen.TABS }
+                    onMenu = { showMenu = !showMenu }
+                )
+                NavBar(
+                    modifier = Modifier.glass(backdrop, glassLevel, glassColor, NAV_HEIGHT / 2),
+                    screen = screen,
+                    atHome = screen == Screen.BROWSER && tab.isStartPage,
+                    tabCount = state.tabs.size,
+                    onHome = {
+                        keepPreview()
+                        showMenu = false
+                        engine.goHome()
+                        screen = Screen.BROWSER
+                    },
+                    onOpen = ::open
                 )
             }
         }
 
-        AnimatedContent(
-            targetState = screen,
-            transitionSpec = {
-                (slideInVertically(Springs.lively()) { it / 8 } + fadeIn(Springs.calm()))
-                    .togetherWith(slideOutVertically(Springs.calm()) { it / 8 } + fadeOut(Springs.calm()))
-            },
-            label = "screen"
-        ) { shown -> when (shown) {
-            // Must fill the screen, or the others would animate their size
-            Screen.BROWSER -> Spacer(Modifier.fillMaxSize())
-            Screen.ADDRESS -> AddressEditor(
-                url = tab?.url.orEmpty(),
-                suggest = viewModel::suggestions,
-                onGo = {
-                    viewModel.openTyped(it)
-                    screen = Screen.BROWSER
-                },
-                onClose = { screen = Screen.BROWSER }
-            )
-            Screen.TABS -> TabsScreen(
-                state = state,
-                onSelect = {
-                    engine.select(it)
-                    screen = Screen.BROWSER
-                },
-                onCloseTab = engine::close,
-                onCloseAll = {
-                    engine.closeAll()
-                    screen = Screen.BROWSER
-                },
-                onNewTab = {
-                    engine.newTab()
-                    screen = Screen.BROWSER
-                },
-                onClose = { screen = Screen.BROWSER }
-            )
-            Screen.BOOKMARKS -> BookmarksScreen(
-                bookmarks, ::openPage, viewModel::deleteBookmark, onClose = { screen = Screen.BROWSER }
-            )
-            Screen.HISTORY -> HistoryScreen(
-                viewModel::history, ::openPage, viewModel::deleteHistory, onClose = { screen = Screen.BROWSER }
-            )
-            Screen.DOWNLOADS -> DownloadsScreen(viewModel, onClose = { screen = Screen.BROWSER })
-            Screen.SETTINGS -> SettingsScreen(viewModel, onClose = { screen = Screen.BROWSER })
-        } }
-
         // Above the toolbar, so messages don't cover its buttons
-        val bottom = if (screen == Screen.BROWSER) 124.dp else 0.dp
+        val bottom = if (onPage) pageSpace - inset else if (screen in withNavBar) navSpace - inset else 0.dp
         SnackbarHost(
             snackbar,
             Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = bottom)
@@ -326,6 +406,24 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     }
     Prompts(viewModel)
 }
+
+/** Copies the top of the window, where no bar covers the page. */
+private fun takePreview(window: Window, onDone: (ImageBitmap) -> Unit) {
+    val root = window.decorView
+    val top = ViewCompat.getRootWindowInsets(root)?.getInsets(WindowInsetsCompat.Type.systemBars())?.top ?: 0
+    val height = minOf(root.width * 9 / 16, root.height - top)
+    if (root.width == 0 || height <= 0) return
+    val image = createBitmap(PREVIEW_WIDTH, PREVIEW_WIDTH * height / root.width, Bitmap.Config.RGB_565)
+    try {
+        PixelCopy.request(window, Rect(0, top, root.width, top + height), image, { result ->
+            if (result == PixelCopy.SUCCESS) onDone(image.asImageBitmap())
+        }, Handler(Looper.getMainLooper()))
+    } catch (_: IllegalArgumentException) {
+        // The window has nothing on it yet
+    }
+}
+
+private const val PREVIEW_WIDTH = 540
 
 @Composable
 private fun WebPage(engine: BrowserEngine, tab: TabInfo, visible: Boolean, onScroll: (Int, Int) -> Unit) {

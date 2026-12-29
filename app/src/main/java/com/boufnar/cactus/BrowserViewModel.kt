@@ -3,6 +3,8 @@ package com.boufnar.cactus
 import android.app.Application
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.boufnar.cactus.adblock.AdBlocker
@@ -19,6 +21,9 @@ import com.boufnar.cactus.engine.BrowserState
 import com.boufnar.cactus.engine.DownloadItem
 import com.boufnar.cactus.engine.DownloadRequest
 import com.boufnar.cactus.engine.EngineListener
+import com.boufnar.cactus.engine.FilterRequest
+import com.boufnar.cactus.engine.PopupRequest
+import com.boufnar.cactus.engine.RequestFilter
 import com.boufnar.cactus.engine.SavedTab
 import com.boufnar.cactus.engine.TabInfo
 import kotlinx.coroutines.CompletableDeferred
@@ -37,8 +42,11 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** A short text shown at the bottom of the screen. */
-class UserMessage(@param:StringRes val text: Int, val argument: String? = null)
+/** A short text shown at the bottom of the screen. With [openUrl], it has a button that opens this address. */
+class UserMessage(@param:StringRes val text: Int, val argument: String? = null, val openUrl: String? = null)
+
+/** How the page at [url] looked when its tab was left. */
+class TabPreview(val url: String, val image: ImageBitmap)
 
 class BrowserViewModel(application: Application) : AndroidViewModel(application), EngineListener {
     private val app = application as CactusApp
@@ -50,7 +58,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     val engine = BrowserEngine(
         app,
-        filter = { app.adBlocker.shouldBlock(it.url, it.pageUrl, it.accept) },
+        filter = object : RequestFilter {
+            override fun shouldBlock(request: FilterRequest) =
+                app.adBlocker.shouldBlock(request.url, request.pageUrl, request.accept)
+
+            override fun shouldBlockPopup(request: PopupRequest) =
+                app.adBlocker.shouldBlockPopup(request.url, request.pageUrl, request.linkUrl)
+
+            override fun hidingStyle(pageUrl: String) = app.adBlocker.hidingStyle(pageUrl)
+        },
         listener = this
     )
     val messages = messageQueue.receiveAsFlow()
@@ -77,6 +93,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             restored.complete(Unit)
             saveTabsOnChange()
         }
+        viewModelScope.launch { filterDate.collect { if (it > 0) engine.hideAds() } }
+    }
+
+    /** Small pictures of the open tabs, by tab. They are never saved. */
+    val previews = mutableStateMapOf<Long, TabPreview>()
+
+    fun setPreview(tab: TabInfo, image: ImageBitmap) {
+        val open = engine.state.value.tabs.map { it.id }
+        previews.keys.retainAll { it in open }
+        if (tab.id in open) previews[tab.id] = TabPreview(tab.url, image)
     }
 
     // Tabs
@@ -169,6 +195,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     override fun onDownloadUnsupported() = showMessage(R.string.download_unsupported)
 
+    override fun onPopupBlocked(url: String) {
+        messageQueue.trySend(UserMessage(R.string.popup_blocked, AdBlocker.siteOf(url), url))
+    }
+
     // Ad blocking
 
     fun setBlocking(enabled: Boolean) {
@@ -215,6 +245,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun clearBrowsingData() {
+        previews.clear()
         engine.clearSiteData {
             app.scope.launch {
                 history.clear()

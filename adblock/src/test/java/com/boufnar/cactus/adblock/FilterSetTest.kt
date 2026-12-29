@@ -98,6 +98,44 @@ class FilterSetTest {
         assertFalse(blocks("||ads.com^", "data:text/plain,ads.com"))
     }
 
+    @Test fun popups() {
+        val rules = build("||ads.com^\$popup\n||shop.com^\$popup,third-party\n@@||ads.com/ok\$popup\n||plain.com^")
+        assertTrue(rules.blocksPopup("https://x.ads.com/a", page))
+        assertFalse(rules.blocksPopup("https://ads.com/ok", page))
+        assertFalse(rules.blocksPopup("https://shop.com/a", "https://www.shop.com/"))
+        assertFalse(rules.blocksPopup("https://plain.com/", page))
+        // Rules for pop-ups say nothing about what a page loads
+        assertFalse(rules.blocks("https://ads.com/a.js", page, "*/*"))
+    }
+
+    @Test fun hijackedTaps() {
+        val site = "https://films.com/list"
+        assertTrue(AdBlocker.isHijacked("https://bet.example/", site, "https://films.com/one"))
+        assertFalse(AdBlocker.isHijacked("https://bank.com/", site, "https://www.bank.com/login"))
+        assertFalse(AdBlocker.isHijacked("https://films.com/two", site, "https://films.com/one"))
+        assertFalse(AdBlocker.isHijacked("https://login.com/", site, "$site#"))
+        assertFalse(AdBlocker.isHijacked("https://login.com/", site, null))
+    }
+
+    @Test fun hiding() {
+        val rules = build(
+            "##.ad\n###top\n##div[id^=\"ad-\"]\nnews.com,~m.news.com##.promo\n~blog.com##.side\nshop.com#@#.ad\n" +
+                "@@||quiet.com^\$generichide\nquiet.com##.own\n@@||off.com^\$elemhide\noff.com##.own\n" +
+                "##.x{color:red}\nnews.com#?#.y:-abp-has(a)\n##.z:-abp-contains(b)"
+        )
+        fun hides(site: String, selector: String) = selector in rules.hidingStyle("https://$site/").split(',', '{', '\n')
+        assertTrue(hides("a.com", ".ad") && hides("a.com", "#top") && hides("a.com", "div[id^=\"ad-\"]"))
+        assertTrue(hides("www.news.com", ".promo") && !hides("m.news.com", ".promo") && !hides("a.com", ".promo"))
+        assertTrue(hides("a.com", ".side") && !hides("www.blog.com", ".side"))
+        assertTrue(!hides("shop.com", ".ad") && hides("shop.com", "#top"))
+        assertTrue(!hides("quiet.com", ".ad") && hides("quiet.com", ".own"))
+        assertEquals("", rules.hidingStyle("https://off.com/"))
+        val all = rules.hidingStyle("https://news.com/")
+        assertFalse("color" in all || "abp" in all)
+    }
+
+    private fun build(text: String) = FilterSet.Builder().apply { text.lines().forEach(::add) }.build()
+
     @Test fun sites() {
         assertEquals("example.co.uk", Hosts.site("a.b.example.co.uk"))
         assertEquals("example.com", Hosts.site("www.example.com"))
@@ -136,6 +174,12 @@ class FilterSetTest {
         )
         blocked.forEach { assertTrue(it, rules.blocks(it, page, "*/*")) }
         allowed.forEach { assertFalse(it, rules.blocks(it, page, "*/*")) }
+
+        assertTrue(rules.blocksPopup("https://adzerk.net/x", page))
+        start = System.nanoTime()
+        val style = rules.hidingStyle(page)
+        println("Style of ${style.length} characters in ${(System.nanoTime() - start) / 1000} µs")
+        assertTrue(style.length > 200_000 && ".adsense728" in style)
 
         start = System.nanoTime()
         repeat(1000) { (blocked + allowed).forEach { rules.blocks(it, page, "*/*") } }
