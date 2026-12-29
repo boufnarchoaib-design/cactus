@@ -11,10 +11,10 @@ It has:
 - **Import and export of bookmarks**: reads the HTML file of other browsers and the ZIP file of Google Takeout
 - **Private tabs** with their own cookies, which are deleted when the last one is closed
 - **Tab groups** with a name and a color
-- **Home page** with a search box, your own shortcuts and a choice of wallpapers
+- **Home page** with a search box, your own shortcuts with the logos of the sites and a choice of wallpapers
 - **Undo** when you close a tab by accident, and buttons to copy, paste and share addresses
 - **Choice of search engine:** DuckDuckGo, Google, Bing, Brave Search or Ecosia
-- **Home, Tabs, Search, Downloads and You** in one floating bar. Home and Tabs show your open tabs as pictures, which are never saved.
+- **Home, Search and You** in one floating bar, with downloads and tabs at the top. Home and Tabs show your open tabs as pictures, which are never saved.
 - **Glass look:** floating bars and a menu that blur the page behind them, hide while you scroll down, and move with springs. Android 13 and later also bend the page at the edges, Android 12 only blurs, and older phones get a plain translucent look. It can be switched off.
 - **Updates from inside the app** since version 0.4.0: **Settings > Check for updates**
 - **Light and dark mode**, following the phone
