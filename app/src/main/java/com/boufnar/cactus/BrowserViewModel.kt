@@ -26,6 +26,8 @@ import com.boufnar.cactus.engine.PopupRequest
 import com.boufnar.cactus.engine.RequestFilter
 import com.boufnar.cactus.engine.SavedTab
 import com.boufnar.cactus.engine.TabInfo
+import com.boufnar.cactus.update.Release
+import com.boufnar.cactus.update.UpdateState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
@@ -124,6 +126,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun onStart() {
         engine.onStart()
         app.adBlocker.updateIfOld()
+        viewModelScope.launch { checkForUpdateDaily() }
     }
 
     fun onStop() {
@@ -261,6 +264,32 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    // Updates of the app
+
+    val update: StateFlow<UpdateState> = app.updater.state
+    val canUpdate: Boolean = app.updater.supported
+
+    private suspend fun checkForUpdateDaily() {
+        val now = System.currentTimeMillis()
+        if (!canUpdate || now - app.settings.lastUpdateCheck.first() in 0 until DAY) return
+        app.updater.check()
+        // Without a connection, the next start tries again
+        if (update.value !is UpdateState.Failed) app.settings.setLastUpdateCheck(now)
+        val release = (update.value as? UpdateState.Available)?.release ?: return
+        messageQueue.trySend(UserMessage(R.string.update_available, release.version, R.string.show) { showUpdate.trySend(Unit) })
+    }
+
+    /** Asks the screen to open the settings, where the update is. */
+    val showUpdate = Channel<Unit>(Channel.CONFLATED)
+
+    fun checkForUpdate() {
+        app.scope.launch { app.updater.check() }
+    }
+
+    fun installUpdate(release: Release) {
+        app.scope.launch { app.updater.install(release) }
+    }
+
     // Settings
 
     fun setSearchEngine(engine: SearchEngine) {
@@ -293,4 +322,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     override fun onCleared() = engine.destroy()
+
+    private companion object {
+        const val DAY = 24 * 3_600_000L
+    }
 }

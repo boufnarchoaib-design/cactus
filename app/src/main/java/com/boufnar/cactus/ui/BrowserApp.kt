@@ -145,6 +145,13 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         }
     }
 
+    LaunchedEffect(Unit) {
+        for (request in viewModel.showUpdate) {
+            showMenu = false
+            screen = Screen.SETTINGS
+        }
+    }
+
     /** Keeps a picture of the page for the list of tabs, just before something covers it. */
     fun keepPreview() {
         val shown = state.current ?: return

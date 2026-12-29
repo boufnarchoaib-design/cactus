@@ -45,7 +45,6 @@
     <string name="look">Look</string>
     <string name="privacy">Privacy</string>
     <string name="about">About</string>
-    <string name="about_text">A small browser without the clutter</string>
 
     <string name="tabs">Tabs</string>
     <plurals name="open_tabs">
@@ -95,6 +94,18 @@
     <string name="made_by">Made by %s</string>
     <string name="source_code">Source code on GitHub</string>
     <string name="version">Version %s</string>
+
+    <string name="check_updates">Check for updates</string>
+    <string name="install_update">Install version %s</string>
+    <string name="update_available">Cactus %s is available</string>
+    <string name="show">Show</string>
+    <string name="update_text">Your tabs and bookmarks stay. Android may ask you to allow this once.</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_none">You have the newest version</string>
+    <string name="update_downloading">Downloading %1$s… %2$d%%</string>
+    <string name="update_installing">Confirm the update when Android asks. Cactus closes when it is done.</string>
+    <string name="update_check_failed">Couldn\'t check for updates. Tap to try again.</string>
+    <string name="update_failed">The update couldn\'t be installed. Tap to try again.</string>
 
     <string name="blocking">Ad blocking</string>
     <string name="block_ads">Block ads and trackers</string>

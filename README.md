@@ -12,6 +12,7 @@ It has:
 - **Choice of search engine:** DuckDuckGo, Google, Bing, Brave Search or Ecosia
 - **Home, Tabs, Search, Downloads and You** in one floating bar. Home and Tabs show your open tabs as pictures, which are never saved.
 - **Glass look:** floating bars and a menu that blur the page behind them, hide while you scroll down, and move with springs. Android 13 and later also bend the page at the edges, Android 12 only blurs, and older phones get a plain translucent look. It can be switched off.
+- **Updates from inside the app** since version 0.4.0: **Settings > Check for updates**
 - **Light and dark mode**, following the phone
 
 Requires Android 9 or later.

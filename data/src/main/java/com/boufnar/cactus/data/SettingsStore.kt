@@ -5,6 +5,7 @@ import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -32,6 +33,7 @@ class SettingsStore(private val context: Context) {
     private val searchEngineKey = stringPreferencesKey("search_engine")
     private val glassKey = booleanPreferencesKey("glass")
     private val welcomedKey = booleanPreferencesKey("welcomed")
+    private val updateCheckKey = longPreferencesKey("update_check")
     private val blockingKey = booleanPreferencesKey("blocking")
     private val allowedSitesKey = stringSetPreferencesKey("allowed_sites")
 
@@ -47,6 +49,13 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setGlass(on: Boolean) {
         context.settings.edit { it[glassKey] = on }
+    }
+
+    /** When Cactus last looked for a new version of itself, or 0. */
+    val lastUpdateCheck: Flow<Long> = context.settings.data.map { it[updateCheckKey] ?: 0 }
+
+    suspend fun setLastUpdateCheck(time: Long) {
+        context.settings.edit { it[updateCheckKey] = time }
     }
 
     /** True once the introduction was closed. */

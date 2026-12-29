@@ -77,4 +77,5 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.1")
 
+    testImplementation("junit:junit:4.13.2")
 }

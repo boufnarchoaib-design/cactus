@@ -5,6 +5,7 @@ import com.boufnar.cactus.adblock.AdBlocker
 import com.boufnar.cactus.data.BrowserDatabase
 import com.boufnar.cactus.data.SettingsStore
 import com.boufnar.cactus.engine.Downloads
+import com.boufnar.cactus.update.AppUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,10 +18,12 @@ class CactusApp : Application() {
     val database by lazy { BrowserDatabase.open(this) }
     val settings by lazy { SettingsStore(this) }
     val downloads by lazy { Downloads(this) }
+    val updater by lazy { AppUpdater(this) }
     val adBlocker by lazy { AdBlocker(this, scope) }
 
     override fun onCreate() {
         super.onCreate()
+        scope.launch(Dispatchers.IO) { updater.deleteOld() }
         scope.launch {
             settings.blocking.distinctUntilChanged().collect {
                 adBlocker.apply(AdBlocker.Settings(it.enabled, it.allowedSites))

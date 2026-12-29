@@ -53,10 +53,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.boufnar.cactus.BrowserViewModel
 import com.boufnar.cactus.R
 import com.boufnar.cactus.data.SearchEngine
+import com.boufnar.cactus.update.UpdateState
 
 private const val SOURCE_CODE = "https://github.com/$AUTHOR/cactus"
 
@@ -113,6 +115,7 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: ()
                         )
                     }
                 }
+                if (viewModel.canUpdate) UpdateItem(viewModel)
                 SettingsItem(
                     R.drawable.ic_open, stringResource(R.string.source_code), "github.com/$AUTHOR/cactus",
                     Modifier.clickable {
@@ -165,6 +168,45 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: ()
             dismissButton = { TextButton({ confirmClear = false }) { Text(stringResource(R.string.cancel)) } }
         )
     }
+}
+
+/** Looks for a new version, and installs it when there is one. */
+@Composable
+private fun UpdateItem(viewModel: BrowserViewModel) {
+    val state by viewModel.update.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val current = state
+    val release = when (current) {
+        is UpdateState.Available -> current.release
+        is UpdateState.Installing -> current.release
+        is UpdateState.Failed -> current.release
+        else -> null
+    }
+    // Android wants the user to allow installations from Cactus once
+    val allow = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (release != null && context.packageManager.canRequestPackageInstalls()) viewModel.installUpdate(release)
+    }
+    val waiting = current is UpdateState.Checking || current is UpdateState.Downloading
+    SettingsItem(
+        R.drawable.ic_download,
+        if (release == null) stringResource(R.string.check_updates) else stringResource(R.string.install_update, release.version),
+        when (current) {
+            UpdateState.Idle -> null
+            UpdateState.Checking -> stringResource(R.string.update_checking)
+            UpdateState.UpToDate -> stringResource(R.string.update_none)
+            is UpdateState.Available -> stringResource(R.string.update_text)
+            is UpdateState.Downloading -> stringResource(R.string.update_downloading, current.version, current.percent)
+            is UpdateState.Installing -> stringResource(R.string.update_installing)
+            is UpdateState.Failed -> stringResource(if (release == null) R.string.update_check_failed else R.string.update_failed)
+        },
+        Modifier.clickable(enabled = !waiting) {
+            when {
+                release == null -> viewModel.checkForUpdate()
+                context.packageManager.canRequestPackageInstalls() -> viewModel.installUpdate(release)
+                else -> allow.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri()))
+            }
+        }
+    )
 }
 
 private fun openDefaultApps(context: Context) {
