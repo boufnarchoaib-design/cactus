@@ -84,6 +84,7 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: ()
                 )
             }
             SettingsGroup(R.string.blocking) { BlockingSettingsItems(viewModel) }
+            SettingsGroup(R.string.bookmarks) { BookmarkFileItems(viewModel) }
             SettingsGroup(R.string.look) {
                 SettingsItem(
                     R.drawable.ic_glass, stringResource(R.string.glass), stringResource(R.string.glass_text),
@@ -166,6 +167,45 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: ()
                 }) { Text(stringResource(R.string.clear)) }
             },
             dismissButton = { TextButton({ confirmClear = false }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
+}
+
+@Composable
+private fun BookmarkFileItems(viewModel: BrowserViewModel) {
+    var explain by remember { mutableStateOf(false) }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { file ->
+        if (file != null) viewModel.importBookmarks(file)
+    }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { file ->
+        if (file != null) viewModel.exportBookmarks(file)
+    }
+    fun launch(start: () -> Unit) = try {
+        start()
+    } catch (_: ActivityNotFoundException) {
+        viewModel.showMessage(R.string.no_app_for_file)
+    }
+    SettingsItem(
+        R.drawable.ic_download, stringResource(R.string.import_bookmarks), stringResource(R.string.import_text),
+        Modifier.clickable { explain = true }
+    )
+    SettingsItem(
+        R.drawable.ic_upload, stringResource(R.string.export_bookmarks), stringResource(R.string.export_text),
+        Modifier.clickable { launch { save.launch("cactus-bookmarks.html") } }
+    )
+    if (explain) {
+        AlertDialog(
+            onDismissRequest = { explain = false },
+            title = { Text(stringResource(R.string.import_bookmarks)) },
+            text = { Text(stringResource(R.string.import_help), Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = {
+                TextButton({
+                    explain = false
+                    // Some file apps don't know the type of these files, so all can be chosen
+                    launch { open.launch(arrayOf("*/*")) }
+                }) { Text(stringResource(R.string.choose_file)) }
+            },
+            dismissButton = { TextButton({ explain = false }) { Text(stringResource(R.string.cancel)) } }
         )
     }
 }

@@ -2,6 +2,7 @@ package com.boufnar.cactus
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.graphics.ImageBitmap
@@ -30,7 +31,9 @@ import com.boufnar.cactus.engine.TabGroup
 import com.boufnar.cactus.engine.TabInfo
 import com.boufnar.cactus.update.Release
 import com.boufnar.cactus.update.UpdateState
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -45,6 +48,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** A short text shown at the bottom of the screen. It can have a [button]. */
 class UserMessage(
@@ -236,6 +240,51 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         messageQueue.trySend(UserMessage(R.string.bookmark_removed, button = R.string.undo) {
             app.scope.launch { bookmarkDao.add(old) }
         })
+    }
+
+    /** Adds the bookmarks of a file that another browser made. */
+    fun importBookmarks(file: Uri) {
+        app.scope.launch {
+            val found = try {
+                withContext(Dispatchers.IO) {
+                    app.contentResolver.openInputStream(file)?.use { BookmarkFile.read(it, System.currentTimeMillis()) }
+                }
+            } catch (_: IOException) {
+                null
+            } catch (_: SecurityException) {
+                null
+            }
+            if (found == null) {
+                showMessage(R.string.import_failed)
+                return@launch
+            }
+            val answers = bookmarkDao.addMissing(found)
+            val added = found.filterIndexed { index, _ -> answers[index] != -1L }
+            if (added.isEmpty()) {
+                showMessage(R.string.import_nothing)
+                return@launch
+            }
+            messageQueue.trySend(UserMessage(R.string.import_done, added.size.toString(), R.string.undo) {
+                app.scope.launch { bookmarkDao.delete(added) }
+            })
+        }
+    }
+
+    fun exportBookmarks(file: Uri) {
+        app.scope.launch {
+            val text = BookmarkFile.write(bookmarkDao.all().first())
+            val done = try {
+                withContext(Dispatchers.IO) {
+                    // Otherwise the end of an older, longer file would stay
+                    app.contentResolver.openOutputStream(file, "wt")?.use { it.write(text.toByteArray()) } != null
+                }
+            } catch (_: IOException) {
+                false
+            } catch (_: SecurityException) {
+                false
+            }
+            showMessage(if (done) R.string.export_done else R.string.export_failed)
+        }
     }
 
     // Downloads

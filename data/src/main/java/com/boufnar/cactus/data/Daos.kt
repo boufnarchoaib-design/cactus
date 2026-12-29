@@ -1,6 +1,7 @@
 package com.boufnar.cactus.data
 
 import androidx.room.Dao
+import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -57,6 +58,13 @@ interface BookmarkDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun add(bookmark: Bookmark)
+
+    /** Keeps bookmarks that exist already. For those, the answer has -1 at their place. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addMissing(bookmarks: List<Bookmark>): List<Long>
+
+    @Delete
+    suspend fun delete(bookmarks: List<Bookmark>)
 
     @Query("DELETE FROM bookmarks WHERE url = :url")
     suspend fun delete(url: String)

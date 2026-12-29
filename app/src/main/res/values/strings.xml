@@ -122,6 +122,18 @@
     <string name="collapsed">Closed</string>
     <string name="save">Save</string>
 
+    <string name="import_bookmarks">Import bookmarks</string>
+    <string name="import_text">From Chrome, Firefox, Edge, Brave and others</string>
+    <string name="import_help">Android doesn\'t let apps read each other\'s data, so Cactus needs a bookmarks file.\n\nChrome on a phone: open takeout.google.com in Chrome, select only Chrome, and download the ZIP file. It has the bookmarks that are synced to your Google account.\n\nOn a computer: export the bookmarks from the browser\'s bookmark manager, and send the HTML file to your phone.\n\nThen choose the ZIP or HTML file here. Folders are not kept, and bookmarks you already have stay as they are.</string>
+    <string name="choose_file">Choose file</string>
+    <string name="import_done">Bookmarks added: %s</string>
+    <string name="import_nothing">No new bookmarks in this file</string>
+    <string name="import_failed">This isn\'t a bookmarks file that Cactus can read</string>
+    <string name="export_bookmarks">Export bookmarks</string>
+    <string name="export_text">Saves a file that other browsers can open</string>
+    <string name="export_done">Bookmarks saved</string>
+    <string name="export_failed">The bookmarks couldn\'t be saved</string>
+
     <string name="check_updates">Check for updates</string>
     <string name="install_update">Install version %s</string>
     <string name="update_available">Cactus %s is available</string>
