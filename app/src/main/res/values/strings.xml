@@ -95,6 +95,33 @@
     <string name="source_code">Source code on GitHub</string>
     <string name="version">Version %s</string>
 
+    <string name="normal_tabs">Normal</string>
+    <string name="private_tabs">Private</string>
+    <string name="private_tab">Private tab</string>
+    <string name="new_private_tab">New private tab</string>
+    <string name="open_in_private_tab">Open in private tab</string>
+    <string name="no_private_tabs">No private tabs. Tap + to open one.</string>
+    <string name="no_tabs">No tabs. Tap + to open one.</string>
+    <string name="private_text">Cactus doesn\'t save these pages in your history. Cookies and logins are deleted when you close the last private tab.</string>
+    <string name="private_limits">Downloads and bookmarks stay. Websites and your internet provider can still see your visits.</string>
+    <string name="private_data_deleted">Private tabs closed and their data deleted</string>
+    <string name="close_all_private_question">Close all private tabs?</string>
+
+    <string name="move_to_group">Move to group</string>
+    <string name="new_group">New group</string>
+    <string name="edit_group">Edit group</string>
+    <string name="group_name">Name</string>
+    <string name="unnamed_group">Tab group</string>
+    <string name="new_tab_in_group">New tab in this group</string>
+    <string name="leave_group">Remove from group</string>
+    <string name="ungroup">Ungroup and keep tabs</string>
+    <string name="close_group">Close group and its tabs</string>
+    <string name="group_closed">Group closed</string>
+    <string name="color_number">Color %d</string>
+    <string name="expanded">Open</string>
+    <string name="collapsed">Closed</string>
+    <string name="save">Save</string>
+
     <string name="check_updates">Check for updates</string>
     <string name="install_update">Install version %s</string>
     <string name="update_available">Cactus %s is available</string>

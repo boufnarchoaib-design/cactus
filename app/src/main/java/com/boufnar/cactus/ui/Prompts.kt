@@ -161,6 +161,10 @@ private fun LinkDialog(viewModel: BrowserViewModel, menu: Prompt.LinkMenu) {
                         engine.dismissPrompt()
                         engine.newTab(link, parentId = menu.tabId, inBackground = true)
                     }) { Text(stringResource(R.string.open_in_new_tab)) }
+                    if (engine.canBePrivate && !engine.isPrivate(menu.tabId)) TextButton({
+                        engine.dismissPrompt()
+                        engine.newTab(link, parentId = menu.tabId, isPrivate = true)
+                    }) { Text(stringResource(R.string.open_in_private_tab)) }
                     TextButton({
                         scope.launch {
                             clipboard.setClipEntry(ClipData.newPlainText("", link).toClipEntry())

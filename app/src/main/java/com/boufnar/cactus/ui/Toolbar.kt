@@ -174,6 +174,7 @@ fun AddressBar(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (tab.isPrivate) Icon(painterResource(R.drawable.ic_private), stringResource(R.string.private_tab), Modifier.size(20.dp))
                     if (tab.committed || tab.error != null) {
                         Icon(
                             painterResource(if (tab.isSecure) R.drawable.ic_lock else R.drawable.ic_warning),

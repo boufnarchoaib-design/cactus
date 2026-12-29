@@ -28,7 +28,16 @@ data class TabRow(
     val title: String,
     val parentId: Long?,
     val position: Int,
-    val selected: Boolean
+    val selected: Boolean,
+    val groupId: Long? = null
+)
+
+/** A group of open tabs. */
+@Entity(tableName = "tab_groups")
+data class GroupRow(
+    @PrimaryKey val id: Long,
+    val name: String,
+    val color: Int
 )
 
 /** An address suggested while typing. */

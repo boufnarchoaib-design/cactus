@@ -8,6 +8,8 @@ It has:
 - **Tabs** that come back after a restart, with their back list. Only the current tab and up to two others stay in memory.
 - **Ad and tracker blocking** with EasyList and EasyPrivacy, a counter for each page, and a switch for each site. It also stops pop-up tabs from known ad sites, and hides the empty spaces that ads leave. The lists update weekly.
 - **Bookmarks, history and downloads**
+- **Private tabs** with their own cookies, which are deleted when the last one is closed
+- **Tab groups** with a name and a color
 - **Undo** when you close a tab by accident, and buttons to copy, paste and share addresses
 - **Choice of search engine:** DuckDuckGo, Google, Bing, Brave Search or Ecosia
 - **Home, Tabs, Search, Downloads and You** in one floating bar. Home and Tabs show your open tabs as pictures, which are never saved.

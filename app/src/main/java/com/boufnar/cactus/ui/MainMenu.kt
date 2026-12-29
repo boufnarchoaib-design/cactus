@@ -36,6 +36,8 @@ fun MainMenu(
     bookmarked: Boolean,
     onForward: () -> Unit,
     onNewTab: () -> Unit,
+    /** Null when private tabs aren't possible. */
+    onNewPrivateTab: (() -> Unit)?,
     onShare: () -> Unit,
     onToggleBookmark: () -> Unit,
     onOpen: (Screen) -> Unit
@@ -44,6 +46,7 @@ fun MainMenu(
         Column(modifier.width(240.dp).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
             MenuRow(R.drawable.ic_forward, R.string.forward, enabled = tab.canGoForward, onClick = onForward)
             MenuRow(R.drawable.ic_add, R.string.new_tab, onClick = onNewTab)
+            if (onNewPrivateTab != null) MenuRow(R.drawable.ic_private, R.string.new_private_tab, onClick = onNewPrivateTab)
             MenuRow(
                 if (bookmarked) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
                 if (bookmarked) R.string.remove_bookmark else R.string.add_bookmark,

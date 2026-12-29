@@ -13,6 +13,8 @@ import android.os.Looper
 import android.os.Message
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ServiceWorkerClient
@@ -28,8 +30,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.annotation.MainThread
 import androidx.core.net.toUri
+import androidx.webkit.ProfileStore
 import androidx.webkit.URLUtilCompat
 import androidx.webkit.WebStorageCompat
+import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -67,12 +71,22 @@ class BrowserEngine(
     private val pages = mutableMapOf<Long, Page>()
     private val savedStates = mutableMapOf<Long, Bundle>()
     private var nextId = 1L
+    private var nextGroupId = 1L
+    /** The WebView profile of the private tabs. Null until one of them opens a page. */
+    private var privateProfile: String? = null
     private var clock = 0L
     private var started = false
 
     /** A WebView that tells how tall its page is. */
-    private class PageView(context: Context) : WebView(context) {
+    private class PageView(context: Context, private val isPrivate: Boolean) : WebView(context) {
         val pageHeight: Int get() = computeVerticalScrollRange()
+
+        override fun onCreateInputConnection(info: EditorInfo): InputConnection? {
+            val connection = super.onCreateInputConnection(info)
+            // Asks the keyboard not to learn from what is typed here
+            if (isPrivate) info.imeOptions = info.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            return connection
+        }
     }
 
     private class Page(val view: PageView) {
@@ -102,7 +116,58 @@ class BrowserEngine(
     }
 
     init {
-        filter?.let(::filterServiceWorkers)
+        filterServiceWorkers(ServiceWorkerController.getInstance())
+        deleteOldPrivateData()
+    }
+
+    // Private tabs
+
+    /** Older versions of WebView can't keep the data of some tabs apart. */
+    val canBePrivate: Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+
+    fun isPrivate(id: Long): Boolean = tab(id)?.isPrivate == true
+
+    @SuppressLint("RequiresFeature") // Only called for private tabs, which need canBePrivate
+    private fun openPrivateProfile(): String = privateProfile ?: run {
+        // A new name each time, because WebView can only delete a profile after the app was restarted
+        val name = PRIVATE_PROFILE + System.currentTimeMillis()
+        filterServiceWorkers(ProfileStore.getInstance().getOrCreateProfile(name).serviceWorkerController)
+        privateProfile = name
+        name
+    }
+
+    /** Empties the profile of the private tabs. Its last files go at the next start. */
+    @SuppressLint("RequiresFeature")
+    private fun deletePrivateData() {
+        val name = privateProfile ?: return
+        privateProfile = null
+        val profile = ProfileStore.getInstance().getProfile(name) ?: return
+        profile.cookieManager.removeAllCookies(null)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+            WebStorageCompat.deleteBrowsingData(profile.webStorage) { }
+        } else {
+            profile.webStorage.deleteAllData()
+        }
+    }
+
+    @SuppressLint("RequiresFeature")
+    private fun deleteOldPrivateData() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return
+        val store = ProfileStore.getInstance()
+        for (name in store.allProfileNames.filter { it.startsWith(PRIVATE_PROFILE) }) {
+            try {
+                store.deleteProfile(name)
+            } catch (_: IllegalStateException) {
+                // Used since the app started, so it was emptied already and goes next time
+            }
+        }
+    }
+
+    @SuppressLint("RequiresFeature")
+    private fun cookiesFor(id: Long, url: String): String? {
+        val manager = if (tab(id)?.isPrivate != true) CookieManager.getInstance()
+        else privateProfile?.let(ProfileStore.getInstance()::getProfile)?.cookieManager
+        return manager?.getCookie(url)
     }
 
     // Tabs
@@ -111,24 +176,30 @@ class BrowserEngine(
     fun goHome() {
         val current = _state.value.current
         if (current?.isStartPage == true) return
-        val empty = _state.value.tabs.lastOrNull { it.isStartPage }
-        if (empty != null) select(empty.id) else newTab()
+        val isPrivate = current?.isPrivate == true
+        val empty = _state.value.tabs.lastOrNull { it.isStartPage && it.isPrivate == isPrivate }
+        if (empty != null) select(empty.id) else newTab(isPrivate = isPrivate)
     }
 
     /** Brings back the tabs of the last session, or opens a new one. Call this once, before anything else. */
-    fun restore(tabs: List<SavedTab>, currentId: Long?) {
+    fun restore(tabs: List<SavedTab>, currentId: Long?, groups: List<TabGroup> = emptyList()) {
+        nextGroupId = (groups.maxOfOrNull { it.id } ?: 0) + 1
         nextId = (tabs.maxOfOrNull { it.id } ?: 0) + 1
         files.keepOnly(tabs.map { it.id }.toSet())
         _state.value = BrowserState(
-            tabs.map { TabInfo(it.id, it.url, it.title, it.parentId, isStartPage = it.url.isEmpty()) }
-        )
+            tabs.map { TabInfo(it.id, it.url, it.title, it.parentId, isStartPage = it.url.isEmpty(), groupId = it.groupId) },
+            groups = groups
+        ).withoutEmptyGroups()
         val current = tabs.find { it.id == currentId } ?: tabs.lastOrNull()
         if (current == null) newTab() else select(current.id)
     }
 
-    /** Opens [url], or the start page when it is null. */
-    fun newTab(url: String? = null, parentId: Long? = null, inBackground: Boolean = false): Long {
-        val tab = addTab(parentId)
+    /** Opens [url], or the start page when it is null. Without [isPrivate] and [group], it is like its parent. */
+    fun newTab(
+        url: String? = null, parentId: Long? = null, inBackground: Boolean = false,
+        isPrivate: Boolean? = null, group: TabGroup? = null
+    ): Long {
+        val tab = addTab(parentId, isPrivate, group)
         if (!inBackground) select(tab.id)
         if (url != null) {
             // A background tab only gets its WebView when it is opened
@@ -137,12 +208,16 @@ class BrowserEngine(
         return tab.id
     }
 
-    private fun addTab(parentId: Long?): TabInfo {
-        val tab = TabInfo(id = nextId++, parentId = parentId)
+    private fun addTab(parentId: Long?, isPrivate: Boolean? = null, group: TabGroup? = null): TabInfo {
+        val opener = parentId?.let(::tab)
+        val private = isPrivate ?: (opener?.isPrivate == true)
+        check(!private || canBePrivate) { "This WebView has no private tabs" }
+        val groupId = group?.id ?: opener?.groupId?.takeIf { opener.isPrivate == private }
+        val tab = TabInfo(id = nextId++, parentId = parentId, isPrivate = private, groupId = groupId)
         _state.update { state ->
             val parent = state.tabs.indexOfFirst { it.id == parentId }
             val index = if (parent < 0) state.tabs.size else parent + 1
-            state.copy(tabs = state.tabs.toMutableList().apply { add(index, tab) })
+            state.copy(tabs = state.tabs.toMutableList().apply { add(index, tab) }).with(group)
         }
         return tab
     }
@@ -154,29 +229,58 @@ class BrowserEngine(
         showCurrent()
     }
 
-    fun close(id: Long) {
+    fun close(id: Long) = close(setOf(id))
+
+    fun close(ids: Set<Long>) {
         val before = _state.value
-        val index = before.tabs.indexOfFirst { it.id == id }
-        if (index < 0) return
-        if (before.currentId == id) exitFullscreen()
-        destroyPage(id)
-        savedStates.remove(id)
-        files.delete(id)
-        val left = before.tabs.filter { it.id != id }
-        _state.value = before.copy(tabs = left)
-        if (before.currentId != id) return
-        val next = left.find { it.id == before.tabs[index].parentId } ?: left.getOrNull(index) ?: left.lastOrNull()
+        val current = before.current?.takeIf { it.id in ids }
+        if (current != null) exitFullscreen()
+        for (id in ids) {
+            destroyPage(id)
+            savedStates.remove(id)
+            files.delete(id)
+        }
+        val left = before.tabs.filter { it.id !in ids }
+        _state.value = before.copy(tabs = left).withoutEmptyGroups()
+        if (left.none { it.isPrivate }) deletePrivateData()
+        if (current == null) return
+        // The tab that opened this one, or else the nearest of the same kind
+        val index = before.tabs.indexOf(current)
+        val similar = left.filter { it.isPrivate == current.isPrivate }.ifEmpty { left }
+        val next = left.find { it.id == current.parentId }
+            ?: similar.find { before.tabs.indexOf(it) > index }
+            ?: similar.lastOrNull()
         if (next == null) newTab() else select(next.id)
     }
 
-    fun closeAll() {
-        exitFullscreen()
-        pages.keys.toList().forEach(::destroyPage)
-        savedStates.clear()
-        files.keepOnly(emptySet())
-        _state.value = BrowserState()
-        newTab()
+    /** Closes the private tabs, or all others. */
+    fun closeAll(isPrivate: Boolean) =
+        close(_state.value.tabs.filter { it.isPrivate == isPrivate }.map { it.id }.toSet())
+
+    // Groups
+
+    /** A group that doesn't exist until a tab is put in it. */
+    fun newGroup(name: String, color: Int) = TabGroup(nextGroupId++, name, color)
+
+    /** Moves a tab to [group], or out of its group when that is null. */
+    fun setGroup(tabId: Long, group: TabGroup?) {
+        change(tabId) { it.copy(groupId = group?.id) }
+        _state.update { it.with(group).withoutEmptyGroups() }
     }
+
+    fun changeGroup(group: TabGroup) =
+        _state.update { state -> state.copy(groups = state.groups.map { if (it.id == group.id) group else it }) }
+
+    /** Keeps the tabs. */
+    fun removeGroup(id: Long) = _state.update { state ->
+        state.copy(tabs = state.tabs.map { if (it.groupId == id) it.copy(groupId = null) else it }).withoutEmptyGroups()
+    }
+
+    private fun BrowserState.with(group: TabGroup?): BrowserState =
+        if (group == null || groups.any { it.id == group.id }) this else copy(groups = groups + group)
+
+    private fun BrowserState.withoutEmptyGroups(): BrowserState =
+        copy(groups = groups.filter { group -> tabs.any { it.groupId == group.id } })
 
     // The current page
 
@@ -312,6 +416,7 @@ class BrowserEngine(
         dismissPrompt()
         exitFullscreen()
         pages.keys.toList().forEach(::destroyPage)
+        deletePrivateData()
     }
 
     /** Deletes cookies, site data, the cache and the back lists of all tabs. */
@@ -381,7 +486,7 @@ class BrowserEngine(
         val bundle = Bundle()
         if (page.view.saveState(bundle) == null) return
         savedStates[id] = bundle
-        files.write(id, bundle)
+        if (tab(id)?.isPrivate == false) files.write(id, bundle)
     }
 
     private fun destroyPage(id: Long) {
@@ -397,8 +502,9 @@ class BrowserEngine(
     }
 
     /** Requests of service workers don't belong to a WebView, so they are filtered here. */
-    private fun filterServiceWorkers(filter: RequestFilter) {
-        ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
+    private fun filterServiceWorkers(controller: ServiceWorkerController) {
+        if (filter == null) return
+        controller.setServiceWorkerClient(object : ServiceWorkerClient() {
             override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
                 val page = request.header("Referer") ?: request.header("Origin") ?: return null
                 val blocked = filter.shouldBlock(FilterRequest(request.url.toString(), page, request.header("Accept")))
@@ -426,7 +532,11 @@ class BrowserEngine(
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun createPage(id: Long): Page {
-        val view = PageView(context)
+        val isPrivate = tab(id)?.isPrivate == true
+        val view = PageView(context, isPrivate)
+        // Has to come before anything else is done with the view
+        @SuppressLint("RequiresFeature")
+        if (isPrivate) WebViewCompat.setProfile(view, openPrivateProfile())
         val page = Page(view)
         page.lastUsed = ++clock
         pages[id] = page
@@ -483,7 +593,7 @@ class BrowserEngine(
             return
         }
         val name = URLUtilCompat.guessFileName(url, disposition, mimeType)
-        ask(Prompt.Download(DownloadRequest(url, name, mimeType, size, userAgent, tab.url)))
+        ask(Prompt.Download(DownloadRequest(url, name, mimeType, size, userAgent, tab.url, cookiesFor(id, url))))
     }
 
     fun downloadImage(menu: Prompt.LinkMenu) {
@@ -491,7 +601,7 @@ class BrowserEngine(
         val name = URLUtilCompat.guessFileName(url, null, null)
         dismissPrompt()
         val userAgent = pages[menu.tabId]?.view?.settings?.userAgentString
-        ask(Prompt.Download(DownloadRequest(url, name, null, -1, userAgent, tab(menu.tabId)?.url)))
+        ask(Prompt.Download(DownloadRequest(url, name, null, -1, userAgent, tab(menu.tabId)?.url, cookiesFor(menu.tabId, url))))
     }
 
     /** Closes a tab that a link opened only to start a download or another app. */
@@ -581,7 +691,7 @@ class BrowserEngine(
                     shown.blocked.incrementAndGet()
                     change(popup.openerId) { it.copy(blocked = shown.blocked.get()) }
                 }
-                listener.onPopupBlocked(url)
+                tab(popup.openerId)?.let { listener.onPopupBlocked(url, it) }
             }
             return true
         }
@@ -600,7 +710,8 @@ class BrowserEngine(
             if (page.popup != null && AddressInput.isWebUrl(url)) showPopup(id, arrived = true)
             change(id) { it.copy(url = url, committed = true) }
             updateNavigation(id)
-            if (isReload || !AddressInput.isWebUrl(url) || tab(id)?.error != null) return
+            val tab = tab(id) ?: return
+            if (isReload || !AddressInput.isWebUrl(url) || tab.error != null || tab.isPrivate) return
             // WebView answers with the address while there is no title
             listener.onVisited(url, view.title.orEmpty().takeUnless { it in url }.orEmpty())
         }
@@ -650,7 +761,7 @@ class BrowserEngine(
             val tab = tab(id) ?: return
             if (title.isNullOrBlank() || tab.error != null) return
             change(id) { it.copy(title = title) }
-            view.url?.let { listener.onTitle(it, title) }
+            if (!tab.isPrivate) view.url?.let { listener.onTitle(it, title) }
         }
 
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, result: Message): Boolean {
@@ -690,6 +801,7 @@ class BrowserEngine(
 
     private companion object {
         const val MAX_PAUSED = 2
+        const val PRIVATE_PROFILE = "private-"
         const val COUNT_DELAY = 250L
         const val POPUP_DELAY = 1_200L
         val PRIVATE_SCHEMES = setOf("file", "content", "javascript", "data", "blob", "about")

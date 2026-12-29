@@ -3,6 +3,8 @@ package com.boufnar.cactus.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,7 +32,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -48,10 +53,26 @@ import com.boufnar.cactus.R
 import com.boufnar.cactus.data.Suggestion
 import kotlinx.coroutines.launch
 
+/** In a private tab, asks the keyboard not to learn from what is typed in [content]. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun PrivateKeyboard(isPrivate: Boolean, content: @Composable () -> Unit) {
+    InterceptPlatformTextInput({ request, next ->
+        next.startInputMethod(object : PlatformTextInputMethodRequest {
+            override fun createInputConnection(outAttributes: EditorInfo): InputConnection {
+                val connection = request.createInputConnection(outAttributes)
+                if (isPrivate) outAttributes.imeOptions = outAttributes.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                return connection
+            }
+        })
+    }, content)
+}
+
 /** Covers the page while an address is typed, with matches from the history and bookmarks. */
 @Composable
 fun AddressEditor(
     url: String,
+    isPrivate: Boolean,
     suggest: suspend (String) -> List<Suggestion>,
     onCopied: () -> Unit,
     onGo: (String) -> Unit,
@@ -78,7 +99,7 @@ fun AddressEditor(
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding()) {
-            TextField(
+            PrivateKeyboard(isPrivate) { TextField(
                 value = field,
                 onValueChange = { field = it },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).focusRequester(focus),
@@ -103,7 +124,7 @@ fun AddressEditor(
                     imeAction = ImeAction.Go
                 ),
                 keyboardActions = KeyboardActions(onGo = { if (field.text.isNotBlank()) onGo(field.text) })
-            )
+            ) }
             Row(
                 Modifier.padding(horizontal = 16.dp, vertical = 6.dp).horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)

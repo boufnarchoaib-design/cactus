@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
 import android.os.Environment
-import android.webkit.CookieManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -17,7 +16,9 @@ data class DownloadRequest(
     /** In bytes, or -1 when the server didn't say. */
     val size: Long,
     val userAgent: String?,
-    val pageUrl: String?
+    val pageUrl: String?,
+    /** The cookies of the tab. Private tabs have their own. */
+    val cookies: String?
 )
 
 data class DownloadItem(
@@ -44,7 +45,7 @@ class Downloads(private val context: Context) {
                 .setMimeType(download.mimeType)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, download.fileName)
-            CookieManager.getInstance().getCookie(download.url)?.let { request.addRequestHeader("Cookie", it) }
+            download.cookies?.let { request.addRequestHeader("Cookie", it) }
             download.userAgent?.let { request.addRequestHeader("User-Agent", it) }
             // Only the site, like browsers do for links to other sites
             download.pageUrl?.toUri()?.let { page ->

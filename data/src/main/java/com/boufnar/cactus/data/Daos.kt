@@ -67,6 +67,15 @@ abstract class TabDao {
     @Query("SELECT * FROM tabs ORDER BY position")
     abstract suspend fun all(): List<TabRow>
 
+    @Query("SELECT * FROM tab_groups")
+    abstract suspend fun groups(): List<GroupRow>
+
+    @Query("DELETE FROM tab_groups")
+    protected abstract suspend fun clearGroups()
+
+    @Insert
+    protected abstract suspend fun insertGroups(groups: List<GroupRow>)
+
     @Query("DELETE FROM tabs")
     protected abstract suspend fun clear()
 
@@ -74,9 +83,11 @@ abstract class TabDao {
     protected abstract suspend fun insert(tabs: List<TabRow>)
 
     @Transaction
-    open suspend fun replaceAll(tabs: List<TabRow>) {
+    open suspend fun replaceAll(tabs: List<TabRow>, groups: List<GroupRow>) {
         clear()
         insert(tabs)
+        clearGroups()
+        insertGroups(groups)
     }
 }
 

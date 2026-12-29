@@ -207,9 +207,9 @@ fun PagePicture(url: String, preview: TabPreview?, modifier: Modifier) {
 
 /** An open tab as a large picture with its name below. */
 @Composable
-fun TabCard(tab: TabInfo, preview: TabPreview?, current: Boolean, onClick: () -> Unit, onClose: () -> Unit) {
+fun TabCard(tab: TabInfo, preview: TabPreview?, current: Boolean, onClick: () -> Unit, onClose: () -> Unit, onGroup: (() -> Unit)? = null) {
     val url = if (tab.isStartPage) "" else tab.url
-    val title = if (tab.isStartPage) stringResource(R.string.new_tab) else tab.title.ifBlank { displayHost(url) }
+    val title = if (tab.isStartPage) stringResource(if (tab.isPrivate) R.string.new_private_tab else R.string.new_tab) else tab.title.ifBlank { displayHost(url) }
     Column(
         Modifier
             .padding(horizontal = 8.dp, vertical = 6.dp)
@@ -244,6 +244,7 @@ fun TabCard(tab: TabInfo, preview: TabPreview?, current: Boolean, onClick: () ->
                     )
                 }
             }
+            if (onGroup != null) IconAction(R.drawable.ic_group, stringResource(R.string.move_to_group), onGroup)
             IconAction(R.drawable.ic_close, stringResource(R.string.close_tab), onClose)
         }
     }

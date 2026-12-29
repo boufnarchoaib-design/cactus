@@ -7,10 +7,15 @@ import android.webkit.WebChromeClient
 
 data class BrowserState(
     val tabs: List<TabInfo> = emptyList(),
-    val currentId: Long = 0
+    val currentId: Long = 0,
+    /** Every group has at least one tab. */
+    val groups: List<TabGroup> = emptyList()
 ) {
     val current: TabInfo? get() = tabs.find { it.id == currentId }
 }
+
+/** Tabs that belong together. [color] is a number that the screen turns into a color. */
+data class TabGroup(val id: Long, val name: String, val color: Int)
 
 data class TabInfo(
     val id: Long,
@@ -30,7 +35,10 @@ data class TabInfo(
     /** How many requests of this page the filter stopped. */
     val blocked: Int = 0,
     /** Goes up when the tab gets a new WebView, so the screen knows to show that one. */
-    val generation: Int = 0
+    val generation: Int = 0,
+    /** Has its own cookies, and is never written to the history or the saved tabs. */
+    val isPrivate: Boolean = false,
+    val groupId: Long? = null
 ) {
     val isSecure: Boolean get() = committed && error == null && url.startsWith("https://", ignoreCase = true)
 }
@@ -40,7 +48,7 @@ data class PageError(val kind: Kind, val url: String, val detail: String = "") {
 }
 
 /** What has to be remembered to bring a tab back. */
-data class SavedTab(val id: Long, val url: String, val title: String, val parentId: Long?)
+data class SavedTab(val id: Long, val url: String, val title: String, val parentId: Long?, val groupId: Long? = null)
 
 /** Something a page wants that the user has to answer. Only one is open at a time. */
 sealed interface Prompt {
@@ -66,6 +74,6 @@ interface EngineListener {
     fun onTitle(url: String, title: String)
     /** The page offered a file that Android's download manager can't fetch. */
     fun onDownloadUnsupported()
-    /** A tap tried to open [url] in a new tab, and the filter stopped it. */
-    fun onPopupBlocked(url: String)
+    /** A tap in [opener] tried to open [url] in a new tab, and the filter stopped it. */
+    fun onPopupBlocked(url: String, opener: TabInfo)
 }

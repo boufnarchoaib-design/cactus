@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.boufnar.cactus.adblock.AdBlocker
 import com.boufnar.cactus.data.BlockingSettings
 import com.boufnar.cactus.data.Bookmark
+import com.boufnar.cactus.data.GroupRow
 import com.boufnar.cactus.data.HistoryEntry
 import com.boufnar.cactus.data.SearchEngine
 import com.boufnar.cactus.data.Suggestion
@@ -25,6 +26,7 @@ import com.boufnar.cactus.engine.FilterRequest
 import com.boufnar.cactus.engine.PopupRequest
 import com.boufnar.cactus.engine.RequestFilter
 import com.boufnar.cactus.engine.SavedTab
+import com.boufnar.cactus.engine.TabGroup
 import com.boufnar.cactus.engine.TabInfo
 import com.boufnar.cactus.update.Release
 import com.boufnar.cactus.update.UpdateState
@@ -93,9 +95,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     init {
         viewModelScope.launch {
             val rows = tabDao.all()
+            val groups = tabDao.groups()
             engine.restore(
-                rows.map { SavedTab(it.id, it.url, it.title, it.parentId) },
-                rows.find { it.selected }?.id
+                rows.map { SavedTab(it.id, it.url, it.title, it.parentId, it.groupId) },
+                rows.find { it.selected }?.id,
+                groups.map { TabGroup(it.id, it.name, it.color) }
             )
             restored.complete(Unit)
             saveTabsOnChange()
@@ -116,11 +120,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     @OptIn(FlowPreview::class)
     private suspend fun saveTabsOnChange() {
-        engine.state.map(::tabRows).distinctUntilChanged().debounce(500).collect(tabDao::replaceAll)
+        engine.state.map(::rowsOf).distinctUntilChanged().debounce(500).collect { (tabs, groups) -> tabDao.replaceAll(tabs, groups) }
     }
 
-    private fun tabRows(state: BrowserState) = state.tabs.mapIndexed { index, tab ->
-        TabRow(tab.id, tab.url, tab.title, tab.parentId, index, selected = tab.id == state.currentId)
+    /** What to save. Private tabs and their groups are left out. */
+    private fun rowsOf(state: BrowserState): Pair<List<TabRow>, List<GroupRow>> {
+        val tabs = state.tabs.filterNot { it.isPrivate }.mapIndexed { index, tab ->
+            TabRow(tab.id, tab.url, tab.title, tab.parentId, index, selected = tab.id == state.currentId, tab.groupId)
+        }
+        val groups = state.groups.filter { group -> tabs.any { it.groupId == group.id } }
+        return tabs to groups.map { GroupRow(it.id, it.name, it.color) }
     }
 
     fun onStart() {
@@ -132,8 +141,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun onStop() {
         engine.onStop()
         if (!restored.isCompleted) return
-        val rows = tabRows(engine.state.value)
-        app.scope.launch { tabDao.replaceAll(rows) }
+        val (tabs, groups) = rowsOf(engine.state.value)
+        app.scope.launch { tabDao.replaceAll(tabs, groups) }
     }
 
     /** A link from another app. */
@@ -147,18 +156,43 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     /** Uses the current tab when it is still empty. */
     fun openInNewTab(url: String) {
-        if (engine.state.value.current?.isStartPage == true) engine.load(url) else engine.newTab(url)
+        val current = engine.state.value.current
+        if (current?.isStartPage == true && !current.isPrivate) engine.load(url) else engine.newTab(url)
     }
 
-    /** Closes a tab, and offers to open its page again. */
+    /** Closes a tab, and offers to open its page again unless it was private. */
     fun closeTab(id: Long) {
         val state = engine.state.value
         val tab = state.tabs.find { it.id == id } ?: return
+        val group = state.groups.find { it.id == tab.groupId }
         engine.close(id)
-        if (tab.isStartPage) return
+        if (tab.isPrivate) tellPrivateEnd()
+        if (tab.isStartPage || tab.isPrivate) return
         messageQueue.trySend(UserMessage(R.string.tab_closed, button = R.string.undo) {
-            engine.newTab(tab.url, inBackground = id != state.currentId)
+            engine.newTab(tab.url, inBackground = id != state.currentId, isPrivate = false, group = group)
         })
+    }
+
+    fun closeAll(isPrivate: Boolean) {
+        engine.closeAll(isPrivate)
+        if (isPrivate) tellPrivateEnd()
+    }
+
+    /** Closes a group with its tabs, and offers to open them again unless they were private. */
+    fun closeGroup(group: TabGroup) {
+        val tabs = engine.state.value.tabs.filter { it.groupId == group.id }
+        engine.close(tabs.map { it.id }.toSet())
+        if (tabs.any { it.isPrivate }) {
+            tellPrivateEnd()
+            return
+        }
+        messageQueue.trySend(UserMessage(R.string.group_closed, button = R.string.undo) {
+            for (tab in tabs) engine.newTab(tab.url.ifEmpty { null }, inBackground = true, isPrivate = false, group = group)
+        })
+    }
+
+    private fun tellPrivateEnd() {
+        if (engine.state.value.tabs.none { it.isPrivate }) showMessage(R.string.private_data_deleted)
     }
 
     fun openTyped(text: String) {
@@ -223,9 +257,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     override fun onDownloadUnsupported() = showMessage(R.string.download_unsupported)
 
-    override fun onPopupBlocked(url: String) {
+    override fun onPopupBlocked(url: String, opener: TabInfo) {
         messageQueue.trySend(UserMessage(R.string.popup_blocked, AdBlocker.siteOf(url), R.string.open) {
-            engine.newTab(url, parentId = engine.state.value.currentId)
+            engine.newTab(url, parentId = opener.id, isPrivate = opener.isPrivate)
         })
     }
 

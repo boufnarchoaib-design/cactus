@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -30,10 +29,8 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,7 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -57,10 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.boufnar.cactus.BrowserViewModel
 import com.boufnar.cactus.R
-import com.boufnar.cactus.TabPreview
 import com.boufnar.cactus.data.Bookmark
 import com.boufnar.cactus.data.HistoryEntry
-import com.boufnar.cactus.engine.BrowserState
 import com.boufnar.cactus.engine.DownloadItem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -97,7 +91,7 @@ fun Modifier.topInsets(): Modifier =
     windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
 
 @Composable
-private fun bottomPadding() = PaddingValues(bottom = LocalBottomSpace.current)
+internal fun bottomPadding() = PaddingValues(bottom = LocalBottomSpace.current)
 
 /** Without an [icon], the row starts with the sign of its site. */
 @Composable
@@ -123,46 +117,6 @@ fun LinkRow(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickable(onClick = onClick)
     )
-}
-
-@Composable
-fun TabsScreen(
-    state: BrowserState,
-    previews: Map<Long, TabPreview>,
-    onSelect: (Long) -> Unit,
-    onCloseTab: (Long) -> Unit,
-    onCloseAll: () -> Unit,
-    onNewTab: () -> Unit
-) {
-    var confirm by remember { mutableStateOf(false) }
-    if (confirm) {
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text(stringResource(R.string.close_all_question)) },
-            text = { Text(pluralStringResource(R.plurals.open_tabs, state.tabs.size, state.tabs.size)) },
-            confirmButton = { TextButton(onCloseAll) { Text(stringResource(R.string.close_all_tabs)) } },
-            dismissButton = { TextButton({ confirm = false }) { Text(stringResource(R.string.cancel)) } }
-        )
-    }
-    Surface(Modifier.fillMaxSize()) { Column(Modifier.topInsets()) {
-        TopBar(stringResource(R.string.tabs)) {
-            if (state.tabs.size > 1) TextButton({ confirm = true }) { Text(stringResource(R.string.close_all_tabs)) }
-            IconAction(R.drawable.ic_add, stringResource(R.string.new_tab), onNewTab)
-        }
-        val current = state.tabs.indexOfFirst { it.id == state.currentId }.coerceAtLeast(0)
-        LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(current), contentPadding = bottomPadding()) {
-            items(state.tabs, key = { it.id }) { tab ->
-                SwipeToDismissBox(
-                    state = rememberSwipeToDismissBoxState(),
-                    backgroundContent = {},
-                    modifier = Modifier.animateItem(),
-                    onDismiss = { onCloseTab(tab.id) }
-                ) {
-                    TabCard(tab, previews[tab.id], tab.id == state.currentId, { onSelect(tab.id) }, { onCloseTab(tab.id) })
-                }
-            }
-        }
-    } }
 }
 
 @Composable

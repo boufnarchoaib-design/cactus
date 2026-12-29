@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
 import android.view.Window
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
@@ -23,6 +24,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -118,7 +120,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val backdrop = rememberBackdrop()
     val glassOn by viewModel.glass.collectAsStateWithLifecycle()
     val glassLevel = rememberGlassLevel(glassOn)
-    val glassColor = MaterialTheme.colorScheme.surfaceContainer
     val welcomed by viewModel.welcomed.collectAsStateWithLifecycle()
     val scroll = remember(density) { ToolbarScroll(with(density) { 24.dp.toPx() }) }
     val touchExploration = rememberTouchExploration()
@@ -131,6 +132,20 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     var height by remember { mutableIntStateOf(0) }
     // Null only for a moment at launch, while the tabs load
     val tab = state.current
+    val isPrivate = tab?.isPrivate == true
+    // The bars of private tabs are violet, to tell them apart
+    val glassColor = when {
+        !isPrivate -> MaterialTheme.colorScheme.surfaceContainer
+        isSystemInDarkTheme() -> Color(0xFF33234F)
+        else -> Color(0xFFE3D5FA)
+    }
+    var showPrivateTabs by rememberSaveable { mutableStateOf(false) }
+    // Keeps private pages out of screenshots and of the pictures in Android's list of recent apps
+    val secret = isPrivate || screen == Screen.TABS && showPrivateTabs
+    LaunchedEffect(secret) {
+        if (secret) activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { message ->
@@ -162,6 +177,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     fun open(next: Screen) {
         keepPreview()
         showMenu = false
+        if (next == Screen.TABS) showPrivateTabs = isPrivate
         cameFrom = if (screen == Screen.YOU && next !in withNavBar) Screen.YOU else Screen.BROWSER
         screen = next
     }
@@ -249,11 +265,13 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                         LocalBottomSpace provides navSpace + 12.dp, LocalContentColor provides MaterialTheme.colorScheme.onSurface
                     ) {
                         StartPage(
-                            state.tabs, viewModel.previews, bookmarks, history,
+                            state.tabs.filter { it.isPrivate == isPrivate }, viewModel.previews, bookmarks,
+                            if (isPrivate) emptyList() else history,
                             onSearch = { open(Screen.ADDRESS) },
                             onSelectTab = engine::select,
                             onCloseTab = viewModel::closeTab,
                             onOpen = ::openPage,
+                            isPrivate = isPrivate,
                             welcome = { if (welcomed == false) WelcomeCard(viewModel::closeWelcome) }
                         )
                     }
@@ -274,6 +292,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 Screen.BROWSER -> Spacer(Modifier.fillMaxSize())
                 Screen.ADDRESS -> AddressEditor(
                     url = tab?.url.orEmpty(),
+                    isPrivate = isPrivate,
                     suggest = viewModel::suggestions,
                     onCopied = { viewModel.showMessage(R.string.link_copied) },
                     onGo = {
@@ -283,21 +302,9 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     onClose = ::close
                 )
                 Screen.TABS -> TabsScreen(
-                    state = state,
-                    previews = viewModel.previews,
-                    onSelect = {
-                        engine.select(it)
-                        screen = Screen.BROWSER
-                    },
-                    onCloseTab = viewModel::closeTab,
-                    onCloseAll = {
-                        engine.closeAll()
-                        screen = Screen.BROWSER
-                    },
-                    onNewTab = {
-                        engine.newTab()
-                        screen = Screen.BROWSER
-                    }
+                    viewModel, state, showPrivateTabs,
+                    onShowPrivate = { showPrivateTabs = it },
+                    onLeave = { screen = Screen.BROWSER }
                 )
                 Screen.BOOKMARKS -> BookmarksScreen(
                     bookmarks, ::openPage, viewModel::deleteBookmark, onClose = ::close
@@ -347,6 +354,13 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                         showMenu = false
                         engine.newTab()
                     },
+                    onNewPrivateTab = if (!engine.canBePrivate) null else {
+                        {
+                            keepPreview()
+                            showMenu = false
+                            engine.newTab(isPrivate = true)
+                        }
+                    },
                     onToggleBookmark = {
                         showMenu = false
                         viewModel.toggleBookmark(tab)
@@ -382,7 +396,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     modifier = Modifier.glass(backdrop, glassLevel, glassColor, NAV_HEIGHT / 2),
                     screen = screen,
                     atHome = screen == Screen.BROWSER && tab.isStartPage,
-                    tabCount = state.tabs.size,
+                    tabCount = state.tabs.count { it.isPrivate == isPrivate },
                     onHome = {
                         keepPreview()
                         showMenu = false

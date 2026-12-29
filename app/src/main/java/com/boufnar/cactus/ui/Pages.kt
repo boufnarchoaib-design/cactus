@@ -2,7 +2,10 @@ package com.boufnar.cactus.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,6 +54,7 @@ fun StartPage(
     onSelectTab: (Long) -> Unit,
     onCloseTab: (Long) -> Unit,
     onOpen: (String) -> Unit,
+    isPrivate: Boolean,
     welcome: @Composable () -> Unit
 ) {
     var part by rememberSaveable { mutableStateOf(HomePart.ALL) }
@@ -60,8 +64,8 @@ fun StartPage(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomSpace.current)) {
         item { TopBar(stringResource(R.string.app_name), R.drawable.ic_cactus) }
         item { SearchBox(onSearch) }
-        item { welcome() }
-        item {
+        item { if (isPrivate) PrivateCard() else welcome() }
+        if (!isPrivate) item {
             LazyRow(
                 Modifier.padding(vertical = 14.dp).selectableGroup(),
                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -93,9 +97,29 @@ fun StartPage(
             HomePart.BOOKMARKS -> bookmarks.isEmpty()
             HomePart.RECENT -> history.isEmpty()
         }
-        if (empty) item {
+        if (empty && !isPrivate) item {
             EmptyState(R.drawable.ic_cactus, stringResource(R.string.home_empty))
         }
+    }
+}
+
+/** Says what a private tab does, and what it can't do. */
+@Composable
+private fun PrivateCard() {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 16.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(24.dp))
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_private), null, Modifier.size(32.dp))
+            Text(stringResource(R.string.private_tab), style = MaterialTheme.typography.titleLarge)
+        }
+        Text(stringResource(R.string.private_text))
+        Text(stringResource(R.string.private_limits), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
