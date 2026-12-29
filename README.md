@@ -14,6 +14,10 @@ It has:
 
 Requires Android 9 or later.
 
+## Install
+
+Download the APK from the [latest release](https://github.com/ch-b-dev/cactus/releases/latest) and open it on your phone. Android may ask you to allow installs from your browser first.
+
 ## What it can't do
 
 Some things aren't possible, or not reliable, in a browser based on WebView:
