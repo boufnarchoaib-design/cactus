@@ -2,6 +2,7 @@ package com.boufnar.cactus.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.boufnar.cactus.R
 import com.boufnar.cactus.data.Bookmark
@@ -27,8 +29,8 @@ import com.boufnar.cactus.engine.PageError
 
 /** Shown in a new tab. */
 @Composable
-fun StartPage(bookmarks: List<Bookmark>, onOpen: (String) -> Unit) {
-    LazyColumn(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+fun StartPage(bookmarks: List<Bookmark>, bottomSpace: Dp, onOpen: (String) -> Unit) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomSpace), horizontalAlignment = Alignment.CenterHorizontally) {
         item {
             Icon(
                 painterResource(R.drawable.ic_cactus),

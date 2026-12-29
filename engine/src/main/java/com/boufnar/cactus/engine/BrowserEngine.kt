@@ -69,7 +69,12 @@ class BrowserEngine(
     private var clock = 0L
     private var started = false
 
-    private class Page(val view: WebView) {
+    /** A WebView that tells how tall its page is. */
+    private class PageView(context: Context) : WebView(context) {
+        val pageHeight: Int get() = computeVerticalScrollRange()
+    }
+
+    private class Page(val view: PageView) {
         var lastUsed = 0L
         /** The address the main frame is loading, to tell its certificate errors from those of images. */
         var mainUrl = ""
@@ -207,6 +212,14 @@ class BrowserEngine(
 
     /** The WebView to put on screen for a tab. Null for start pages and suspended tabs. */
     fun viewOf(id: Long): View? = pages[id]?.view
+
+    /** Scrolls to the text field in use, which the keyboard may have covered. */
+    fun revealFocus() {
+        currentPage()?.view?.evaluateJavascript("var e = document.activeElement; if (e && e.scrollIntoViewIfNeeded) e.scrollIntoViewIfNeeded()", null)
+    }
+
+    /** The height of the whole page in pixels, or 0 without a page. */
+    fun pageHeightOf(id: Long): Int = pages[id]?.view?.pageHeight ?: 0
 
     // Prompts
 
@@ -371,7 +384,7 @@ class BrowserEngine(
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun createPage(id: Long): Page {
-        val view = WebView(context)
+        val view = PageView(context)
         val page = Page(view)
         page.lastUsed = ++clock
         pages[id] = page

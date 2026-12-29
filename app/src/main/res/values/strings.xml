@@ -51,6 +51,9 @@
 
     <string name="settings">Settings</string>
     <string name="search_engine">Search engine</string>
+    <string name="glass">Glass effects</string>
+    <string name="glass_text">Blurs the page behind the toolbar and menu. Switch this off if scrolling isn\'t smooth. Needs Android 12, and pauses in battery saver.</string>
+    <string name="close_menu">Close menu</string>
     <string name="default_browser">Default browser</string>
     <string name="default_browser_text">Choose which app opens links</string>
     <string name="clear_data">Clear browsing data</string>

@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,6 +41,7 @@ import com.boufnar.cactus.data.SearchEngine
 @Composable
 fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit) {
     val selected by viewModel.searchEngine.collectAsStateWithLifecycle()
+    val glass by viewModel.glass.collectAsStateWithLifecycle()
     var confirmClear by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
@@ -62,6 +65,12 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit) {
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             BlockingSettingsItems(viewModel)
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.glass)) },
+                supportingContent = { Text(stringResource(R.string.glass_text)) },
+                trailingContent = { Switch(glass, onCheckedChange = null) },
+                modifier = Modifier.toggleable(glass, role = Role.Switch, onValueChange = viewModel::setGlass)
+            )
             ListItem(
                 headlineContent = { Text(stringResource(R.string.default_browser)) },
                 supportingContent = { Text(stringResource(R.string.default_browser_text)) },

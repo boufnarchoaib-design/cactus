@@ -3,22 +3,18 @@ package com.boufnar.cactus.ui
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -27,13 +23,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -49,10 +43,10 @@ import com.boufnar.cactus.engine.TabInfo
 
 @Composable
 fun Toolbar(
+    modifier: Modifier,
     tab: TabInfo,
     tabCount: Int,
     canGoBack: Boolean,
-    bookmarked: Boolean,
     blockingHere: Boolean,
     onShield: () -> Unit,
     onAddress: () -> Unit,
@@ -61,12 +55,13 @@ fun Toolbar(
     onReload: () -> Unit,
     onStop: () -> Unit,
     onNewTab: () -> Unit,
-    onToggleBookmark: () -> Unit,
-    onOpen: (Screen) -> Unit
+    onMenu: () -> Unit,
+    onTabs: () -> Unit
 ) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
-            Box(Modifier.fillMaxWidth().height(3.dp)) {
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        // Taps between the buttons must not reach the page
+        Column(modifier.pointerInput(Unit) { detectTapGestures { } }.padding(bottom = 4.dp)) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 30.dp).height(3.dp)) {
                 if (tab.loading) LinearProgressIndicator({ tab.progress / 100f }, Modifier.fillMaxWidth())
             }
             AddressPill(tab, blockingHere, onShield, onAddress, onReload, onStop)
@@ -77,8 +72,8 @@ fun Toolbar(
                 IconAction(R.drawable.ic_back, stringResource(R.string.back), onBack, enabled = canGoBack)
                 IconAction(R.drawable.ic_forward, stringResource(R.string.forward), onForward, enabled = tab.canGoForward)
                 IconAction(R.drawable.ic_add, stringResource(R.string.new_tab), onNewTab)
-                TabsButton(tabCount) { onOpen(Screen.TABS) }
-                MainMenu(tab, bookmarked, onToggleBookmark, onOpen)
+                TabsButton(tabCount) { onTabs() }
+                IconAction(R.drawable.ic_more, stringResource(R.string.menu), onMenu)
             }
         }
     }
@@ -95,7 +90,8 @@ private fun AddressPill(
 ) {
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 5.dp)
     ) {
         Row(Modifier.height(48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -168,40 +164,6 @@ private fun TabsButton(count: Int, onClick: () -> Unit) {
                 style = MaterialTheme.typography.labelSmall,
                 textAlign = TextAlign.Center
             )
-        }
-    }
-}
-
-@Composable
-private fun MainMenu(tab: TabInfo, bookmarked: Boolean, onToggleBookmark: () -> Unit, onOpen: (Screen) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-
-    @Composable
-    fun Item(@DrawableRes icon: Int, text: Int, enabled: Boolean = true, onClick: () -> Unit) {
-        DropdownMenuItem(
-            text = { Text(stringResource(text)) },
-            leadingIcon = { Icon(painterResource(icon), null) },
-            enabled = enabled,
-            onClick = {
-                open = false
-                onClick()
-            }
-        )
-    }
-
-    Box {
-        IconAction(R.drawable.ic_more, stringResource(R.string.menu), { open = true })
-        DropdownMenu(open, onDismissRequest = { open = false }) {
-            Item(
-                if (bookmarked) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
-                if (bookmarked) R.string.remove_bookmark else R.string.add_bookmark,
-                enabled = !tab.isStartPage,
-                onClick = onToggleBookmark
-            )
-            Item(R.drawable.ic_bookmark, R.string.bookmarks) { onOpen(Screen.BOOKMARKS) }
-            Item(R.drawable.ic_history, R.string.history) { onOpen(Screen.HISTORY) }
-            Item(R.drawable.ic_download, R.string.downloads) { onOpen(Screen.DOWNLOADS) }
-            Item(R.drawable.ic_settings, R.string.settings) { onOpen(Screen.SETTINGS) }
         }
     }
 }

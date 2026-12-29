@@ -30,6 +30,7 @@ data class BlockingSettings(val enabled: Boolean = true, val allowedSites: Set<S
 
 class SettingsStore(private val context: Context) {
     private val searchEngineKey = stringPreferencesKey("search_engine")
+    private val glassKey = booleanPreferencesKey("glass")
     private val blockingKey = booleanPreferencesKey("blocking")
     private val allowedSitesKey = stringSetPreferencesKey("allowed_sites")
 
@@ -39,6 +40,12 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setSearchEngine(engine: SearchEngine) {
         context.settings.edit { it[searchEngineKey] = engine.name }
+    }
+
+    val glass: Flow<Boolean> = context.settings.data.map { it[glassKey] ?: true }
+
+    suspend fun setGlass(on: Boolean) {
+        context.settings.edit { it[glassKey] = on }
     }
 
     val blocking: Flow<BlockingSettings> = context.settings.data.map { saved ->

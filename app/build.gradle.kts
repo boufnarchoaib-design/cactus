@@ -22,8 +22,8 @@ android {
         applicationId = "com.boufnar.cactus"
         minSdk = 28
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     signingConfigs {
@@ -65,6 +65,7 @@ dependencies {
     implementation(project(":engine"))
     implementation(project(":adblock"))
     implementation(project(":data"))
+    implementation(project(":glass"))
 
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.ui:ui")

@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Cactus"
-include(":app", ":engine", ":adblock", ":data")
+include(":app", ":engine", ":adblock", ":data", ":glass")

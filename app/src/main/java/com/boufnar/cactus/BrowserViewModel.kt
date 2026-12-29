@@ -59,6 +59,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         bookmarkDao.all().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val searchEngine: StateFlow<SearchEngine> =
         app.settings.searchEngine.stateIn(viewModelScope, SharingStarted.Eagerly, SearchEngine.DUCKDUCKGO)
+    val glass: StateFlow<Boolean> = app.settings.glass.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val blocking: StateFlow<BlockingSettings> =
         app.settings.blocking.stateIn(viewModelScope, SharingStarted.Eagerly, BlockingSettings())
     /** When the filter lists were made, or 0 while they load. */
@@ -207,6 +208,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun setSearchEngine(engine: SearchEngine) {
         app.scope.launch { app.settings.setSearchEngine(engine) }
+    }
+
+    fun setGlass(on: Boolean) {
+        app.scope.launch { app.settings.setGlass(on) }
     }
 
     fun clearBrowsingData() {
