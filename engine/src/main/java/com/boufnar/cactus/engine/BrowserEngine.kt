@@ -1,0 +1,552 @@
+package com.boufnar.cactus.engine
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.content.MutableContextWrapper
+import android.graphics.Bitmap
+import android.net.Uri
+import android.net.http.SslError
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.Message
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebStorage
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.annotation.MainThread
+import androidx.core.net.toUri
+import androidx.webkit.URLUtilCompat
+import androidx.webkit.WebStorageCompat
+import androidx.webkit.WebViewFeature
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.net.URISyntaxException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+/**
+ * Owns the tabs and their WebViews. The current tab is live and up to [MAX_PAUSED] others are paused.
+ * Older ones keep only their back list and address, and load again when they are opened.
+ */
+@MainThread
+class BrowserEngine(
+    private val app: Context,
+    private val filter: RequestFilter?,
+    private val listener: EngineListener
+) {
+    private val _state = MutableStateFlow(BrowserState())
+    val state: StateFlow<BrowserState> = _state.asStateFlow()
+
+    private val _prompt = MutableStateFlow<Prompt?>(null)
+    val prompt: StateFlow<Prompt?> = _prompt.asStateFlow()
+
+    private val _fullscreen = MutableStateFlow<FullscreenView?>(null)
+    val fullscreen: StateFlow<FullscreenView?> = _fullscreen.asStateFlow()
+
+    // WebViews outlive the activity when the screen rotates, so the activity behind them is swapped
+    private val context = MutableContextWrapper(app)
+    private val files = TabStateFiles(File(app.noBackupFilesDir, "tabs"))
+    private val pages = mutableMapOf<Long, Page>()
+    private val savedStates = mutableMapOf<Long, Bundle>()
+    private var nextId = 1L
+    private var clock = 0L
+    private var started = false
+
+    private class Page(val view: WebView) {
+        var lastUsed = 0L
+        /** The address the main frame is loading, to tell its certificate errors from those of images. */
+        var mainUrl = ""
+        @Volatile var pageUrl = ""
+    }
+
+    // Tabs
+
+    /** Brings back the tabs of the last session, or opens a new one. Call this once, before anything else. */
+    fun restore(tabs: List<SavedTab>, currentId: Long?) {
+        nextId = (tabs.maxOfOrNull { it.id } ?: 0) + 1
+        files.keepOnly(tabs.map { it.id }.toSet())
+        _state.value = BrowserState(
+            tabs.map { TabInfo(it.id, it.url, it.title, it.parentId, isStartPage = it.url.isEmpty()) }
+        )
+        val current = tabs.find { it.id == currentId } ?: tabs.lastOrNull()
+        if (current == null) newTab() else select(current.id)
+    }
+
+    /** Opens [url], or the start page when it is null. */
+    fun newTab(url: String? = null, parentId: Long? = null, inBackground: Boolean = false): Long {
+        val tab = addTab(parentId)
+        if (!inBackground) select(tab.id)
+        if (url != null) {
+            // A background tab only gets its WebView when it is opened
+            if (inBackground) change(tab.id) { it.copy(url = url, isStartPage = false) } else load(tab.id, url)
+        }
+        return tab.id
+    }
+
+    private fun addTab(parentId: Long?): TabInfo {
+        val tab = TabInfo(id = nextId++, parentId = parentId)
+        _state.update { state ->
+            val parent = state.tabs.indexOfFirst { it.id == parentId }
+            val index = if (parent < 0) state.tabs.size else parent + 1
+            state.copy(tabs = state.tabs.toMutableList().apply { add(index, tab) })
+        }
+        return tab
+    }
+
+    fun select(id: Long) {
+        if (tab(id) == null) return
+        exitFullscreen()
+        _state.update { it.copy(currentId = id) }
+        showCurrent()
+    }
+
+    fun close(id: Long) {
+        val before = _state.value
+        val index = before.tabs.indexOfFirst { it.id == id }
+        if (index < 0) return
+        if (before.currentId == id) exitFullscreen()
+        destroyPage(id)
+        savedStates.remove(id)
+        files.delete(id)
+        val left = before.tabs.filter { it.id != id }
+        _state.value = before.copy(tabs = left)
+        if (before.currentId != id) return
+        val next = left.find { it.id == before.tabs[index].parentId } ?: left.getOrNull(index) ?: left.lastOrNull()
+        if (next == null) newTab() else select(next.id)
+    }
+
+    fun closeAll() {
+        exitFullscreen()
+        pages.keys.toList().forEach(::destroyPage)
+        savedStates.clear()
+        files.keepOnly(emptySet())
+        _state.value = BrowserState()
+        newTab()
+    }
+
+    // The current page
+
+    fun load(url: String) = load(_state.value.currentId, url)
+
+    fun load(id: Long, url: String) {
+        if (tab(id) == null || !AddressInput.isWebUrl(url)) return
+        change(id) { it.copy(url = url, title = "", isStartPage = false, error = null, loading = true, progress = 0, committed = false) }
+        val page = pages[id] ?: createPage(id)
+        page.mainUrl = url
+        page.view.loadUrl(url)
+        if (id == _state.value.currentId) showCurrent()
+    }
+
+    fun reload() {
+        val tab = _state.value.current ?: return
+        val error = tab.error
+        val page = pages[tab.id]
+        when {
+            error?.kind == PageError.Kind.CRASHED -> {
+                change(tab.id) { it.copy(error = null) }
+                showCurrent()
+            }
+            error != null -> load(error.url)
+            page != null -> page.view.reload()
+        }
+    }
+
+    fun stop() {
+        currentPage()?.view?.stopLoading()
+    }
+
+    /** Returns to the last page, or to the tab that opened this one. False when there is neither. */
+    fun goBack(): Boolean {
+        val tab = _state.value.current ?: return false
+        if (tab.canGoBack) {
+            val view = currentPage()?.view ?: return false
+            change(tab.id) { it.copy(error = null) }
+            view.goBack()
+            return true
+        }
+        if (_state.value.tabs.none { it.id == tab.parentId }) return false
+        close(tab.id)
+        return true
+    }
+
+    fun goForward() {
+        val view = currentPage()?.view ?: return
+        if (!view.canGoForward()) return
+        change(_state.value.currentId) { it.copy(error = null) }
+        view.goForward()
+    }
+
+    /** The WebView to put on screen for a tab. Null for start pages and suspended tabs. */
+    fun viewOf(id: Long): View? = pages[id]?.view
+
+    // Prompts
+
+    private fun ask(prompt: Prompt): Boolean = _prompt.compareAndSet(null, prompt)
+
+    fun dismissPrompt() {
+        val prompt = _prompt.value
+        _prompt.value = null
+        if (prompt is Prompt.ChooseFiles) prompt.answer(null)
+    }
+
+    fun answerFiles(files: List<Uri>) {
+        val prompt = _prompt.value as? Prompt.ChooseFiles ?: return
+        _prompt.value = null
+        // Another app must not be able to point Cactus at its own private files
+        val safe = files.filter { it.scheme == "content" && it.authority?.startsWith(app.packageName) != true }
+        prompt.answer(safe.toTypedArray().takeIf { it.isNotEmpty() })
+    }
+
+    fun exitFullscreen() {
+        val fullscreen = _fullscreen.value ?: return
+        _fullscreen.value = null
+        fullscreen.callback.onCustomViewHidden()
+    }
+
+    // Lifecycle
+
+    /** [activity] shows the dialogs and menus of web pages. */
+    fun attach(activity: Context) {
+        context.baseContext = activity
+    }
+
+    fun detach(activity: Context) {
+        // After a rotation the new activity is already attached
+        if (context.baseContext === activity) context.baseContext = app
+    }
+
+    fun onStart() {
+        started = true
+        pages.values.firstOrNull()?.view?.resumeTimers()
+        showCurrent()
+    }
+
+    fun onStop() {
+        started = false
+        for ((id, page) in pages) {
+            saveState(id, page)
+            page.view.onPause()
+        }
+        // This stops the scripts of all pages, not only of this one
+        pages.values.firstOrNull()?.view?.pauseTimers()
+    }
+
+    /** Gives up the paused tabs when Android is short of memory. */
+    fun trimMemory() = suspendPages(keep = 0)
+
+    fun destroy() {
+        dismissPrompt()
+        exitFullscreen()
+        pages.keys.toList().forEach(::destroyPage)
+    }
+
+    /** Deletes cookies, site data, the cache and the back lists of all tabs. */
+    fun clearSiteData(done: () -> Unit) {
+        savedStates.clear()
+        files.keepOnly(emptySet())
+        pages.values.forEach { it.view.clearHistory() }
+        pages.keys.toList().forEach(::updateNavigation)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+            WebStorageCompat.deleteBrowsingData(WebStorage.getInstance(), done)
+            return
+        }
+        WebStorage.getInstance().deleteAllData()
+        // The cache is shared, so any WebView can clear it
+        val open = pages.values.firstOrNull()?.view
+        val view = open ?: WebView(context)
+        view.clearCache(true)
+        if (open == null) view.destroy()
+        CookieManager.getInstance().removeAllCookies {
+            CookieManager.getInstance().flush()
+            done()
+        }
+    }
+
+    // Live and suspended pages
+
+    private fun tab(id: Long) = _state.value.tabs.find { it.id == id }
+
+    private fun currentPage() = pages[_state.value.currentId]
+
+    private fun change(id: Long, transform: (TabInfo) -> TabInfo) {
+        _state.update { state -> state.copy(tabs = state.tabs.map { if (it.id == id) transform(it) else it }) }
+    }
+
+    /** Makes the current tab live and pauses the others. */
+    private fun showCurrent() {
+        val tab = _state.value.current ?: return
+        for ((id, page) in pages) if (id != tab.id) page.view.onPause()
+        if (!tab.isStartPage && tab.error?.kind != PageError.Kind.CRASHED) {
+            val page = pages[tab.id] ?: createPage(tab.id).also { restorePage(tab, it) }
+            page.lastUsed = ++clock
+            if (started) page.view.onResume()
+        }
+        suspendPages(keep = MAX_PAUSED)
+    }
+
+    private fun restorePage(tab: TabInfo, page: Page) {
+        page.mainUrl = tab.url
+        val saved = savedStates.remove(tab.id) ?: files.read(tab.id)
+        // Null means this WebView version can't read what an older one saved
+        if (saved == null || page.view.restoreState(saved) == null) page.view.loadUrl(tab.url)
+        updateNavigation(tab.id)
+    }
+
+    private fun suspendPages(keep: Int) {
+        val currentId = _state.value.currentId
+        pages.entries.filter { it.key != currentId }
+            .sortedByDescending { it.value.lastUsed }
+            .drop(keep)
+            .forEach { (id, page) ->
+                saveState(id, page)
+                destroyPage(id)
+            }
+    }
+
+    private fun saveState(id: Long, page: Page) {
+        val bundle = Bundle()
+        if (page.view.saveState(bundle) == null) return
+        savedStates[id] = bundle
+        files.write(id, bundle)
+    }
+
+    private fun destroyPage(id: Long) {
+        val page = pages.remove(id) ?: return
+        change(id) { it.copy(loading = false, canGoBack = false, canGoForward = false) }
+        (page.view.parent as? ViewGroup)?.removeView(page.view)
+        page.view.destroy()
+    }
+
+    private fun updateNavigation(id: Long) {
+        val view = pages[id]?.view ?: return
+        change(id) { it.copy(canGoBack = view.canGoBack(), canGoForward = view.canGoForward()) }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createPage(id: Long): Page {
+        val view = WebView(context)
+        val page = Page(view)
+        page.lastUsed = ++clock
+        pages[id] = page
+        view.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            builtInZoomControls = true
+            displayZoomControls = false
+            allowFileAccess = false
+            allowContentAccess = false
+            // Lets links open new tabs. Pop-ups without a tap stay blocked.
+            setSupportMultipleWindows(true)
+        }
+        view.webViewClient = Client(id, page)
+        view.webChromeClient = Chrome(id)
+        view.setDownloadListener { url, userAgent, disposition, mimeType, size ->
+            onDownload(id, url, userAgent, disposition, mimeType, size)
+        }
+        view.setOnLongClickListener { showLinkMenu(id, view) }
+        change(id) { it.copy(generation = it.generation + 1) }
+        return page
+    }
+
+    private fun showLinkMenu(id: Long, view: WebView): Boolean {
+        val isLink = when (view.hitTestResult.type) {
+            WebView.HitTestResult.SRC_ANCHOR_TYPE,
+            WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE,
+            WebView.HitTestResult.IMAGE_TYPE -> true
+            else -> false
+        }
+        if (!isLink) return false
+        val answer = Handler(Looper.getMainLooper()) { message ->
+            val link = message.data.getString("url")?.takeIf(AddressInput::isWebUrl)
+            val image = message.data.getString("src")?.takeIf(AddressInput::isWebUrl)
+            if (link != null || image != null) ask(Prompt.LinkMenu(link, image, id))
+            true
+        }
+        view.requestFocusNodeHref(answer.obtainMessage())
+        return true
+    }
+
+    // Downloads and other apps
+
+    private fun onDownload(
+        id: Long, url: String, userAgent: String?, disposition: String?, mimeType: String?, size: Long
+    ) {
+        val tab = tab(id) ?: return
+        closeIfEmpty(tab)
+        if (!AddressInput.isWebUrl(url)) {
+            listener.onDownloadUnsupported()
+            return
+        }
+        val name = URLUtilCompat.guessFileName(url, disposition, mimeType)
+        ask(Prompt.Download(DownloadRequest(url, name, mimeType, size, userAgent, tab.url)))
+    }
+
+    fun downloadImage(menu: Prompt.LinkMenu) {
+        val url = menu.imageUrl ?: return
+        val name = URLUtilCompat.guessFileName(url, null, null)
+        dismissPrompt()
+        val userAgent = pages[menu.tabId]?.view?.settings?.userAgentString
+        ask(Prompt.Download(DownloadRequest(url, name, null, -1, userAgent, tab(menu.tabId)?.url)))
+    }
+
+    /** Closes a tab that a link opened only to start a download or another app. */
+    private fun closeIfEmpty(tab: TabInfo) {
+        val nothingLoaded = pages[tab.id]?.view?.copyBackForwardList()?.size == 0
+        // WebView is still inside a callback of this page, so close it afterwards
+        if (tab.parentId != null && nothingLoaded) Handler(Looper.getMainLooper()).post { close(tab.id) }
+        else change(tab.id) { it.copy(loading = false) }
+    }
+
+    private fun openApp(id: Long, url: String) {
+        val tab = tab(id) ?: return
+        if (id != _state.value.currentId) return
+        val scheme = url.toUri().scheme?.lowercase()
+        if (scheme == null || scheme in PRIVATE_SCHEMES) return
+        val intent = try {
+            Intent.parseUri(url, if (scheme == "intent") Intent.URI_INTENT_SCHEME else 0)
+        } catch (_: URISyntaxException) {
+            return
+        }
+        if (intent.data?.scheme?.lowercase() in PRIVATE_SCHEMES) return
+        val fallback = intent.getStringExtra("browser_fallback_url")?.takeIf(AddressInput::isWebUrl)
+        // The page may only reach screens that apps open to the web, and never a chosen one
+        intent.addCategory(Intent.CATEGORY_BROWSABLE)
+        intent.component = null
+        intent.selector = null
+        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        closeIfEmpty(tab)
+        ask(Prompt.OpenApp(intent, fallback, id))
+    }
+
+    private inner class Client(private val id: Long, private val page: Page) : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val url = request.url.toString()
+            if (AddressInput.isWebUrl(url)) {
+                if (request.isForMainFrame) page.mainUrl = url
+                return false
+            }
+            // Files made by the page itself. They reach the download listener when they can't be shown.
+            if (request.url.scheme == "about" || request.url.scheme == "blob") return false
+            if (request.isForMainFrame || request.hasGesture()) openApp(id, url)
+            return true
+        }
+
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            if (filter == null) return null
+            val blocked = filter.shouldBlock(
+                FilterRequest(request.url.toString(), page.pageUrl, request.isForMainFrame)
+            )
+            if (!blocked) return null
+            return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+        }
+
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            page.mainUrl = url
+            page.pageUrl = url
+            change(id) { it.copy(url = url, loading = true) }
+            updateNavigation(id)
+        }
+
+        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+            page.pageUrl = url
+            change(id) { it.copy(url = url, committed = true) }
+            updateNavigation(id)
+            if (isReload || !AddressInput.isWebUrl(url) || tab(id)?.error != null) return
+            // WebView answers with the address while there is no title
+            listener.onVisited(url, view.title.orEmpty().takeUnless { it in url }.orEmpty())
+        }
+
+        override fun onPageFinished(view: WebView, url: String) {
+            change(id) { it.copy(loading = false) }
+            updateNavigation(id)
+        }
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (request.isForMainFrame) {
+                fail(PageError(PageError.Kind.CONNECTION, request.url.toString(), error.description.toString()))
+            }
+        }
+
+        override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+            handler.cancel()
+            if (error.url.trimEnd('/') == page.mainUrl.trimEnd('/')) {
+                fail(PageError(PageError.Kind.CERTIFICATE, error.url))
+            }
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            val url = tab(id)?.url.orEmpty()
+            if (id == _state.value.currentId) exitFullscreen()
+            destroyPage(id)
+            // A paused tab just loads again when it is opened
+            if (id == _state.value.currentId) fail(PageError(PageError.Kind.CRASHED, url))
+            return true
+        }
+
+        private fun fail(error: PageError) = change(id) { it.copy(error = error, loading = false) }
+    }
+
+    private inner class Chrome(private val id: Long) : WebChromeClient() {
+        override fun onProgressChanged(view: WebView, newProgress: Int) {
+            change(id) { it.copy(progress = newProgress) }
+        }
+
+        override fun onReceivedTitle(view: WebView, title: String?) {
+            val tab = tab(id) ?: return
+            if (title.isNullOrBlank() || tab.error != null) return
+            change(id) { it.copy(title = title) }
+            view.url?.let { listener.onTitle(it, title) }
+        }
+
+        override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, result: Message): Boolean {
+            if (!isUserGesture || id != _state.value.currentId) return false
+            val tab = addTab(parentId = id)
+            change(tab.id) { it.copy(isStartPage = false, loading = true) }
+            val page = createPage(tab.id)
+            (result.obj as WebView.WebViewTransport).webView = page.view
+            result.sendToTarget()
+            select(tab.id)
+            return true
+        }
+
+        override fun onCloseWindow(window: WebView) {
+            Handler(Looper.getMainLooper()).post { close(id) }
+        }
+
+        override fun onShowFileChooser(
+            webView: WebView, filePathCallback: ValueCallback<Array<Uri>>, fileChooserParams: FileChooserParams
+        ): Boolean = ask(Prompt.ChooseFiles(fileChooserParams) { filePathCallback.onReceiveValue(it) })
+
+        override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+            if (_fullscreen.value != null || id != _state.value.currentId) {
+                callback.onCustomViewHidden()
+                return
+            }
+            _fullscreen.value = FullscreenView(view, callback)
+        }
+
+        override fun onHideCustomView() {
+            _fullscreen.value = null
+        }
+    }
+
+    private companion object {
+        const val MAX_PAUSED = 2
+        val PRIVATE_SCHEMES = setOf("file", "content", "javascript", "data", "blob", "about")
+    }
+}

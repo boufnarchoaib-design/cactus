@@ -1,0 +1,67 @@
+package com.boufnar.cactus.engine
+
+import android.content.Intent
+import android.net.Uri
+import android.view.View
+import android.webkit.WebChromeClient
+
+data class BrowserState(
+    val tabs: List<TabInfo> = emptyList(),
+    val currentId: Long = 0
+) {
+    val current: TabInfo? get() = tabs.find { it.id == currentId }
+}
+
+data class TabInfo(
+    val id: Long,
+    val url: String = "",
+    val title: String = "",
+    /** The tab whose link opened this one. Going back from the first page returns there. */
+    val parentId: Long? = null,
+    /** True until the tab opens its first page. Such a tab has no WebView. */
+    val isStartPage: Boolean = true,
+    val progress: Int = 0,
+    val loading: Boolean = false,
+    val canGoBack: Boolean = false,
+    val canGoForward: Boolean = false,
+    val error: PageError? = null,
+    /** False until the site answered. Before that, nothing is known about its connection. */
+    val committed: Boolean = false,
+    /** Goes up when the tab gets a new WebView, so the screen knows to show that one. */
+    val generation: Int = 0
+) {
+    val isSecure: Boolean get() = committed && error == null && url.startsWith("https://", ignoreCase = true)
+}
+
+data class PageError(val kind: Kind, val url: String, val detail: String = "") {
+    enum class Kind { CONNECTION, CERTIFICATE, CRASHED }
+}
+
+/** What has to be remembered to bring a tab back. */
+data class SavedTab(val id: Long, val url: String, val title: String, val parentId: Long?)
+
+/** Something a page wants that the user has to answer. Only one is open at a time. */
+sealed interface Prompt {
+    data class Download(val request: DownloadRequest) : Prompt
+
+    data class OpenApp(val intent: Intent, val fallbackUrl: String?, val tabId: Long) : Prompt
+
+    /** Long press on a link or image. */
+    data class LinkMenu(val linkUrl: String?, val imageUrl: String?, val tabId: Long) : Prompt
+
+    class ChooseFiles(
+        val params: WebChromeClient.FileChooserParams,
+        internal val answer: (Array<Uri>?) -> Unit
+    ) : Prompt
+}
+
+/** A video that fills the screen. */
+class FullscreenView(val view: View, internal val callback: WebChromeClient.CustomViewCallback)
+
+interface EngineListener {
+    /** [title] is empty until the page has sent it. */
+    fun onVisited(url: String, title: String)
+    fun onTitle(url: String, title: String)
+    /** The page offered a file that Android's download manager can't fetch. */
+    fun onDownloadUnsupported()
+}

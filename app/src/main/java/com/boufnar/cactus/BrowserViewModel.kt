@@ -1,0 +1,173 @@
+package com.boufnar.cactus
+
+import android.app.Application
+import android.content.Context
+import androidx.annotation.StringRes
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.boufnar.cactus.data.Bookmark
+import com.boufnar.cactus.data.HistoryEntry
+import com.boufnar.cactus.data.SearchEngine
+import com.boufnar.cactus.data.Suggestion
+import com.boufnar.cactus.data.TabRow
+import com.boufnar.cactus.data.likePattern
+import com.boufnar.cactus.engine.AddressInput
+import com.boufnar.cactus.engine.BrowserEngine
+import com.boufnar.cactus.engine.BrowserState
+import com.boufnar.cactus.engine.DownloadItem
+import com.boufnar.cactus.engine.DownloadRequest
+import com.boufnar.cactus.engine.EngineListener
+import com.boufnar.cactus.engine.SavedTab
+import com.boufnar.cactus.engine.TabInfo
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/** A short text shown at the bottom of the screen. */
+class UserMessage(@param:StringRes val text: Int, val argument: String? = null)
+
+class BrowserViewModel(application: Application) : AndroidViewModel(application), EngineListener {
+    private val app = application as CactusApp
+    private val history = app.database.history()
+    private val bookmarkDao = app.database.bookmarks()
+    private val tabDao = app.database.tabs()
+    private val restored = CompletableDeferred<Unit>()
+    private val messageQueue = Channel<UserMessage>(Channel.BUFFERED)
+
+    /** The ad blocker of stage 2 goes in as the filter. */
+    val engine = BrowserEngine(app, filter = null, listener = this)
+    val messages = messageQueue.receiveAsFlow()
+
+    val bookmarks: StateFlow<List<Bookmark>> =
+        bookmarkDao.all().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val searchEngine: StateFlow<SearchEngine> =
+        app.settings.searchEngine.stateIn(viewModelScope, SharingStarted.Eagerly, SearchEngine.DUCKDUCKGO)
+
+    init {
+        viewModelScope.launch {
+            val rows = tabDao.all()
+            engine.restore(
+                rows.map { SavedTab(it.id, it.url, it.title, it.parentId) },
+                rows.find { it.selected }?.id
+            )
+            restored.complete(Unit)
+            saveTabsOnChange()
+        }
+    }
+
+    // Tabs
+
+    @OptIn(FlowPreview::class)
+    private suspend fun saveTabsOnChange() {
+        engine.state.map(::tabRows).distinctUntilChanged().debounce(500).collect(tabDao::replaceAll)
+    }
+
+    private fun tabRows(state: BrowserState) = state.tabs.mapIndexed { index, tab ->
+        TabRow(tab.id, tab.url, tab.title, tab.parentId, index, selected = tab.id == state.currentId)
+    }
+
+    fun onStop() {
+        engine.onStop()
+        if (!restored.isCompleted) return
+        val rows = tabRows(engine.state.value)
+        app.scope.launch { tabDao.replaceAll(rows) }
+    }
+
+    /** A link from another app. */
+    fun openFromOutside(url: String) {
+        if (!AddressInput.isWebUrl(url)) return
+        viewModelScope.launch {
+            restored.await()
+            openInNewTab(url)
+        }
+    }
+
+    /** Uses the current tab when it is still empty. */
+    fun openInNewTab(url: String) {
+        if (engine.state.value.current?.isStartPage == true) engine.load(url) else engine.newTab(url)
+    }
+
+    fun openTyped(text: String) {
+        AddressInput.toUrl(text, searchEngine.value.prefix)?.let(engine::load)
+    }
+
+    suspend fun suggestions(text: String): List<Suggestion> =
+        if (text.isBlank()) emptyList() else history.suggest(likePattern(text), 6)
+
+    // History and bookmarks
+
+    override fun onVisited(url: String, title: String) {
+        app.scope.launch { history.visit(url, title, System.currentTimeMillis()) }
+    }
+
+    override fun onTitle(url: String, title: String) {
+        app.scope.launch { history.setTitle(url, title) }
+    }
+
+    fun history(search: String): Flow<List<HistoryEntry>> = history.search(likePattern(search), 500)
+
+    fun deleteHistory(url: String) {
+        app.scope.launch { history.delete(url) }
+    }
+
+    fun toggleBookmark(tab: TabInfo) {
+        app.scope.launch {
+            if (bookmarkDao.all().first().any { it.url == tab.url }) bookmarkDao.delete(tab.url)
+            else bookmarkDao.add(Bookmark(tab.url, tab.title, System.currentTimeMillis()))
+        }
+    }
+
+    fun deleteBookmark(url: String) {
+        app.scope.launch { bookmarkDao.delete(url) }
+    }
+
+    // Downloads
+
+    fun startDownload(request: DownloadRequest) {
+        app.scope.launch {
+            val started = app.downloads.start(request)
+            showMessage(if (started) R.string.download_started else R.string.download_refused, request.fileName)
+        }
+    }
+
+    suspend fun downloads(): List<DownloadItem> = app.downloads.list()
+
+    fun openDownload(item: DownloadItem, from: Context) {
+        if (!app.downloads.open(item, from)) showMessage(R.string.no_app_for_file)
+    }
+
+    suspend fun deleteDownload(id: Long) = app.downloads.delete(id)
+
+    override fun onDownloadUnsupported() = showMessage(R.string.download_unsupported)
+
+    // Settings
+
+    fun setSearchEngine(engine: SearchEngine) {
+        app.scope.launch { app.settings.setSearchEngine(engine) }
+    }
+
+    fun clearBrowsingData() {
+        engine.clearSiteData {
+            app.scope.launch {
+                history.clear()
+                showMessage(R.string.data_cleared)
+            }
+        }
+    }
+
+    fun showMessage(@StringRes text: Int, argument: String? = null) {
+        messageQueue.trySend(UserMessage(text, argument))
+    }
+
+    override fun onCleared() = engine.destroy()
+}
