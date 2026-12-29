@@ -6,8 +6,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.CompositionLocalProvider
 import com.boufnar.cactus.ui.BrowserApp
 import com.boufnar.cactus.ui.CactusTheme
+import com.boufnar.cactus.ui.LocalSiteIcons
 
 class MainActivity : ComponentActivity() {
     private val viewModel: BrowserViewModel by viewModels()
@@ -19,7 +21,9 @@ class MainActivity : ComponentActivity() {
         // After a rotation the link was already opened
         if (savedInstanceState == null) openLink(intent)
         setContent {
-            CactusTheme { BrowserApp(viewModel) }
+            CactusTheme {
+                CompositionLocalProvider(LocalSiteIcons provides viewModel.icons) { BrowserApp(viewModel) }
+            }
         }
     }
 

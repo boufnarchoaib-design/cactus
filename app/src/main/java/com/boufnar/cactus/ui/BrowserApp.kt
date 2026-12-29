@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
@@ -103,7 +104,7 @@ import kotlinx.coroutines.delay
 enum class Screen { BROWSER, ADDRESS, TABS, BOOKMARKS, HISTORY, DOWNLOADS, YOU, SETTINGS }
 
 /** The screens that keep the navigation bar. */
-private val withNavBar = setOf(Screen.BROWSER, Screen.TABS, Screen.DOWNLOADS, Screen.YOU)
+private val withNavBar = setOf(Screen.BROWSER, Screen.TABS, Screen.YOU)
 
 @Composable
 fun BrowserApp(viewModel: BrowserViewModel) {
@@ -127,7 +128,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     var showMenu by remember { mutableStateOf(false) }
     val activity = LocalActivity.current
     val history by remember { viewModel.history("") }.collectAsStateWithLifecycle(emptyList())
-    // Screens that were opened from You go back there
+    // Screens that were opened from Tabs or You go back there
     var cameFrom by rememberSaveable { mutableStateOf(Screen.BROWSER) }
     val inset = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues().calculateBottomPadding()
     var height by remember { mutableIntStateOf(0) }
@@ -182,7 +183,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         keepPreview()
         showMenu = false
         if (next == Screen.TABS) showPrivateTabs = isPrivate
-        cameFrom = if (screen == Screen.YOU && next !in withNavBar) Screen.YOU else Screen.BROWSER
+        cameFrom = if (screen in withNavBar && next !in withNavBar) screen else Screen.BROWSER
         screen = next
     }
 
@@ -197,7 +198,17 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     }
 
     val canGoBack = tab != null && (tab.canGoBack || state.tabs.any { it.id == tab.parentId })
-    BackHandler(enabled = screen == Screen.BROWSER && canGoBack) { engine.goBack() }
+    // The first page of a tab was opened from the home page
+    val canGoHome = tab != null && !tab.isStartPage && !canGoBack && !viewModel.isFromOutside(tab.id)
+    fun goBack() {
+        if (canGoHome) {
+            keepPreview()
+            engine.goHome()
+        } else {
+            engine.goBack()
+        }
+    }
+    BackHandler(enabled = screen == Screen.BROWSER && (canGoBack || canGoHome)) { goBack() }
     BackHandler(enabled = showMenu) { showMenu = false }
     BackHandler(enabled = screen != Screen.BROWSER) { close() }
 
@@ -283,12 +294,20 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                             onCloseTab = viewModel::closeTab,
                             onOpen = ::openPage,
                             isPrivate = isPrivate,
+                            onDownloads = { open(Screen.DOWNLOADS) },
                             list = homeList
                         ) {
                             Column(
-                                Modifier.widthIn(max = 600.dp).padding(horizontal = 12.dp).padding(top = 56.dp),
+                                Modifier.widthIn(max = 600.dp).padding(horizontal = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(20.dp)
                             ) {
+                                // The search is the box below
+                                Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                                    IconAction(
+                                        R.drawable.ic_download, stringResource(R.string.downloads), { open(Screen.DOWNLOADS) },
+                                        modifier = Modifier.align(Alignment.CenterEnd)
+                                    )
+                                }
                                 HomeTitle()
                                 SearchBox({ open(Screen.ADDRESS) }, 64.dp)
                                 if (welcomed == false) WelcomeCard(viewModel::closeWelcome)
@@ -329,6 +348,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 Screen.TABS -> TabsScreen(
                     viewModel, state, showPrivateTabs,
                     onShowPrivate = { showPrivateTabs = it },
+                    onOpen = ::open,
                     onLeave = { screen = Screen.BROWSER }
                 )
                 Screen.BOOKMARKS -> BookmarksScreen(
@@ -337,7 +357,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 Screen.HISTORY -> HistoryScreen(
                     viewModel::history, ::openPage, viewModel::deleteHistory, onClose = ::close
                 )
-                Screen.DOWNLOADS -> DownloadsScreen(viewModel)
+                Screen.DOWNLOADS -> DownloadsScreen(viewModel, onClose = ::close)
                 Screen.YOU -> YouScreen(history, ::openPage, ::open)
                 Screen.SETTINGS -> SettingsScreen(viewModel, onClose = ::close, onLeave = { screen = Screen.BROWSER })
             } } }
@@ -412,11 +432,11 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 if (onPage) AddressBar(
                     modifier = Modifier.glass(backdrop, glassLevel, glassColor, ADDRESS_HEIGHT / 2),
                     tab = tab,
-                    canGoBack = canGoBack,
+                    canGoBack = canGoBack || canGoHome,
                     blockingHere = blocking.enabled && !AdBlocker.isAllowed(tab.url, blocking.allowedSites),
                     onShield = { showShield = true },
                     onAddress = { open(Screen.ADDRESS) },
-                    onBack = { engine.goBack() },
+                    onBack = ::goBack,
                     onReload = engine::reload,
                     onStop = engine::stop,
                     onMenu = { showMenu = !showMenu }

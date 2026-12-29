@@ -2,6 +2,7 @@ package com.boufnar.cactus
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.runtime.mutableStateMapOf
@@ -151,12 +152,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         app.scope.launch { tabDao.replaceAll(tabs, groups) }
     }
 
+    private val outsideTabs = mutableSetOf<Long>()
+
+    /** Tabs with a link from another app. Back returns to that app instead of the home page. */
+    fun isFromOutside(tabId: Long) = tabId in outsideTabs
+
     /** A link from another app. */
     fun openFromOutside(url: String) {
         if (!AddressInput.isWebUrl(url)) return
         viewModelScope.launch {
             restored.await()
             openInNewTab(url)
+            outsideTabs += engine.state.value.currentId
         }
     }
 
@@ -217,6 +224,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     override fun onTitle(url: String, title: String) {
         app.scope.launch { history.setTitle(url, title) }
     }
+
+    val icons: SiteIcons = app.icons
+
+    override fun onIcon(url: String, icon: Bitmap) = icons.add(url, icon)
 
     fun history(search: String): Flow<List<HistoryEntry>> = history.search(likePattern(search), 500)
 
@@ -427,6 +438,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearBrowsingData() {
         previews.clear()
+        icons.clear()
         engine.clearSiteData {
             app.scope.launch {
                 history.clear()

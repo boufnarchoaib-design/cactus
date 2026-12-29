@@ -18,6 +18,7 @@ class CactusApp : Application() {
     val database by lazy { BrowserDatabase.open(this) }
     val settings by lazy { SettingsStore(this) }
     val downloads by lazy { Downloads(this) }
+    val icons by lazy { SiteIcons(this, scope) }
     val updater by lazy { AppUpdater(this) }
     val adBlocker by lazy { AdBlocker(this, scope) }
 

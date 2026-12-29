@@ -59,6 +59,7 @@ fun StartPage(
     onCloseTab: (Long) -> Unit,
     onOpen: (String) -> Unit,
     isPrivate: Boolean,
+    onDownloads: () -> Unit,
     list: LazyListState,
     hero: @Composable () -> Unit
 ) {
@@ -71,7 +72,11 @@ fun StartPage(
         val heroHeight = (maxHeight - LocalBottomSpace.current - 72.dp).coerceAtLeast(0.dp)
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = LocalBottomSpace.current)) {
             if (isPrivate) {
-                item { TopBar(stringResource(R.string.app_name), R.drawable.ic_cactus) }
+                item {
+                    TopBar(stringResource(R.string.app_name), R.drawable.ic_cactus) {
+                        IconAction(R.drawable.ic_download, stringResource(R.string.downloads), onDownloads)
+                    }
+                }
                 item { SearchBox(onSearch) }
                 item { PrivateCard() }
             } else {
@@ -148,14 +153,15 @@ fun ErrorPage(error: PageError, onRetry: () -> Unit) {
         PageError.Kind.CERTIFICATE -> stringResource(R.string.error_certificate_text, displayHost(error.url))
         PageError.Kind.CRASHED -> stringResource(R.string.error_crashed_text)
     }
+    val color = MaterialTheme.colorScheme.onSurface
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(painterResource(R.drawable.ic_warning), null, Modifier.size(48.dp))
-        Text(stringResource(title), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-        Text(text, Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        Icon(painterResource(R.drawable.ic_warning), null, Modifier.size(48.dp), tint = color)
+        Text(stringResource(title), color = color, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Text(text, Modifier.fillMaxWidth(), color = color, textAlign = TextAlign.Center)
         Button(onRetry) { Text(stringResource(R.string.try_again)) }
     }
 }

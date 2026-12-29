@@ -188,7 +188,7 @@ private fun dayName(time: Long): String =
     DateUtils.getRelativeTimeSpanString(time, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS).toString()
 
 @Composable
-fun DownloadsScreen(viewModel: BrowserViewModel) {
+fun DownloadsScreen(viewModel: BrowserViewModel, onClose: () -> Unit) {
     var downloads by remember { mutableStateOf<List<DownloadItem>?>(null) }
     var deleting by remember { mutableStateOf<DownloadItem?>(null) }
     val scope = rememberCoroutineScope()
@@ -200,8 +200,7 @@ fun DownloadsScreen(viewModel: BrowserViewModel) {
             delay(1_000)
         }
     }
-    Surface(Modifier.fillMaxSize()) { Column(Modifier.topInsets()) {
-        TopBar(stringResource(R.string.downloads))
+    OverlayScreen(stringResource(R.string.downloads), onClose) {
         if (downloads?.isEmpty() == true) EmptyState(R.drawable.ic_download, stringResource(R.string.no_downloads))
         LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomPadding()) {
             items(downloads.orEmpty(), key = { it.id }) { item ->
@@ -219,7 +218,7 @@ fun DownloadsScreen(viewModel: BrowserViewModel) {
                 )
             }
         }
-    } }
+    }
     deleting?.let { item ->
         AlertDialog(
             onDismissRequest = { deleting = null },

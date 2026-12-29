@@ -55,7 +55,7 @@ fun YouScreen(history: List<HistoryEntry>, onOpenPage: (String) -> Unit, onOpen:
                     .padding(bottom = LocalBottomSpace.current)
             ) {
                 TopBar(stringResource(R.string.app_name), R.drawable.ic_cactus) {
-                    IconAction(R.drawable.ic_settings, stringResource(R.string.settings), { onOpen(Screen.SETTINGS) })
+                    TopActions(onOpen)
                 }
                 SectionTitle(stringResource(R.string.history)) { onOpen(Screen.HISTORY) }
                 if (history.isEmpty()) {

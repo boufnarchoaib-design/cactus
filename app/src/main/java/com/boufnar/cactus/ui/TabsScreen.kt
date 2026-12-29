@@ -90,6 +90,7 @@ fun TabsScreen(
     state: BrowserState,
     showPrivate: Boolean,
     onShowPrivate: (Boolean) -> Unit,
+    onOpen: (Screen) -> Unit,
     onLeave: () -> Unit
 ) {
     val engine = viewModel.engine
@@ -165,6 +166,7 @@ fun TabsScreen(
                 engine.newTab(isPrivate = showPrivate)
                 onLeave()
             })
+            TopActions(onOpen)
         }
         if (engine.canBePrivate) {
             Row(

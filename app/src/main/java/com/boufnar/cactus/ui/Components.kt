@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.boufnar.cactus.R
+import com.boufnar.cactus.SiteIcons
 import com.boufnar.cactus.TabPreview
 import com.boufnar.cactus.engine.TabInfo
 
@@ -109,9 +111,21 @@ private fun siteColor(url: String): Color =
 private fun siteLetter(name: String): String =
     name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "•"
 
-/** A round sign for a site, with the first letter of [name]. */
+val LocalSiteIcons = staticCompositionLocalOf<SiteIcons?> { null }
+
+/** The logo of a site on a white circle. Until the site was visited, it is the first letter of [name]. */
 @Composable
 fun SiteBadge(url: String, size: Dp = 40.dp, name: String = displayHost(url)) {
+    val icon = LocalSiteIcons.current?.get(url)
+    if (icon != null) {
+        Box(
+            Modifier.size(size).background(Color.White, CircleShape).border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(icon, null, Modifier.size(size * 0.58f), contentScale = ContentScale.Fit, filterQuality = FilterQuality.High)
+        }
+        return
+    }
     Box(
         Modifier.size(size).background(siteColor(url), CircleShape).clearAndSetSemantics { },
         contentAlignment = Alignment.Center

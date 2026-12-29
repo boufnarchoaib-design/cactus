@@ -72,8 +72,6 @@ private class NavItem(val screen: Screen?, @param:DrawableRes val icon: Int, @pa
 private val navItems = listOf(
     NavItem(null, R.drawable.ic_home, R.string.home),
     NavItem(Screen.TABS, 0, R.string.tabs),
-    NavItem(Screen.ADDRESS, R.drawable.ic_search, R.string.search),
-    NavItem(Screen.DOWNLOADS, R.drawable.ic_download, R.string.downloads),
     NavItem(Screen.YOU, R.drawable.ic_you, R.string.you)
 )
 
@@ -225,6 +223,13 @@ private fun ShieldButton(blocked: Int, on: Boolean, onClick: () -> Unit) {
             Text(if (blocked > 999) "999+" else blocked.toString(), style = MaterialTheme.typography.labelMedium)
         }
     }
+}
+
+/** Downloads and search, for the top of the main screens. */
+@Composable
+fun TopActions(onOpen: (Screen) -> Unit) {
+    IconAction(R.drawable.ic_download, stringResource(R.string.downloads), { onOpen(Screen.DOWNLOADS) })
+    IconAction(R.drawable.ic_search, stringResource(R.string.search), { onOpen(Screen.ADDRESS) })
 }
 
 @Composable

@@ -57,6 +57,7 @@ fun MainMenu(
             MenuRow(R.drawable.ic_home, R.string.add_to_home, enabled = !tab.isStartPage, onClick = onAddShortcut)
             MenuRow(R.drawable.ic_share, R.string.share, onClick = onShare)
             MenuRow(R.drawable.ic_bookmark, R.string.bookmarks) { onOpen(Screen.BOOKMARKS) }
+            MenuRow(R.drawable.ic_download, R.string.downloads) { onOpen(Screen.DOWNLOADS) }
             MenuRow(R.drawable.ic_history, R.string.history) { onOpen(Screen.HISTORY) }
             MenuRow(R.drawable.ic_settings, R.string.settings) { onOpen(Screen.SETTINGS) }
         }

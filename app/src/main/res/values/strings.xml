@@ -35,7 +35,7 @@
     <string name="link_copied">Link copied</string>
 
     <string name="welcome">Welcome to Cactus</string>
-    <string name="welcome_search">Tap Search to find something or enter an address.</string>
+    <string name="welcome_search">Tap the search box to find something or enter an address.</string>
     <string name="welcome_tabs">Tap Tabs to see your open pages. Swipe one sideways to close it.</string>
     <string name="welcome_shield">Ads are blocked for you. If a site looks broken, tap the shield next to its address.</string>
     <string name="make_default">Make default</string>

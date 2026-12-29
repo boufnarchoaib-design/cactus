@@ -1,6 +1,7 @@
 package com.boufnar.cactus.engine
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.view.View
 import android.webkit.WebChromeClient
@@ -72,6 +73,8 @@ interface EngineListener {
     /** [title] is empty until the page has sent it. */
     fun onVisited(url: String, title: String)
     fun onTitle(url: String, title: String)
+    /** Called for each size of the site's logo that WebView finds. */
+    fun onIcon(url: String, icon: Bitmap)
     /** The page offered a file that Android's download manager can't fetch. */
     fun onDownloadUnsupported()
     /** A tap in [opener] tried to open [url] in a new tab, and the filter stopped it. */

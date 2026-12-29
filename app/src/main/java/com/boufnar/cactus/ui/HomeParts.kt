@@ -70,7 +70,6 @@ fun HomeTools(onPrivateTab: (() -> Unit)?, onOpen: (Screen) -> Unit) {
         if (onPrivateTab != null) Tool(R.drawable.ic_private, stringResource(R.string.private_tabs), part, onPrivateTab)
         Tool(R.drawable.ic_bookmark, stringResource(R.string.bookmarks), part) { onOpen(Screen.BOOKMARKS) }
         Tool(R.drawable.ic_history, stringResource(R.string.history), part) { onOpen(Screen.HISTORY) }
-        Tool(R.drawable.ic_download, stringResource(R.string.downloads), part) { onOpen(Screen.DOWNLOADS) }
         Tool(R.drawable.ic_settings, stringResource(R.string.settings), part) { onOpen(Screen.SETTINGS) }
     }
 }

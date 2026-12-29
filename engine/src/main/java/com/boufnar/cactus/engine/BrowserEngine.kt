@@ -22,6 +22,7 @@ import android.webkit.ServiceWorkerController
 import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebIconDatabase
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -117,8 +118,13 @@ class BrowserEngine(
 
     init {
         filterServiceWorkers(ServiceWorkerController.getInstance())
+        loadIcons()
         deleteOldPrivateData()
     }
+
+    /** WebView only looks for the logos of sites after this old call. */
+    @Suppress("DEPRECATION")
+    private fun loadIcons() = WebIconDatabase.getInstance().open(app.cacheDir.path)
 
     // Private tabs
 
@@ -762,6 +768,12 @@ class BrowserEngine(
             if (title.isNullOrBlank() || tab.error != null) return
             change(id) { it.copy(title = title) }
             if (!tab.isPrivate) view.url?.let { listener.onTitle(it, title) }
+        }
+
+        override fun onReceivedIcon(view: WebView, icon: Bitmap?) {
+            val tab = tab(id) ?: return
+            if (icon == null || tab.isPrivate || tab.error != null) return
+            view.url?.let { listener.onIcon(it, icon) }
         }
 
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, result: Message): Boolean {
