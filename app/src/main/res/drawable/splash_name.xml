@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's name, shown at the bottom of the start screen -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="80dp"
+    android:viewportWidth="240"
+    android:viewportHeight="96">
+    <group
+        android:scaleX="1.7"
+        android:scaleY="1.7"
+        android:translateX="19"
+        android:translateY="19">
+        <path
+            android:pathData="M12,16 H8 Q6,16 6,14 V11 M12,13.5 H16 Q18,13.5 18,11.5 V9"
+            android:strokeColor="@color/splash_accent"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.8" />
+        <path
+            android:fillColor="@color/splash_accent"
+            android:pathData="M9,21 V7 A3,3 0 0,1 15,7 V21 Z" />
+    </group>
+    <path
+        android:pathData="M89.3,26.7 A16,16 0 1,0 89.3,49.3 M118,43 a11,11 0 1,0 -22,0 a11,11 0 1,0 22,0 M118,32 V54 M145.8,35.2 A11,11 0 1,0 145.8,50.8 M157,24 V48 Q157,54 163,54 M151,32 H163 M170,32 V44 a9,10 0 0,0 18,0 V32 M188,32 V54 M211,35 Q208,32 204,32 C197,32 197,41.5 204,43 C212,44.5 212,54 204,54 Q199,54 196,51"
+        android:strokeColor="@color/splash_accent"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.5" />
+</vector>

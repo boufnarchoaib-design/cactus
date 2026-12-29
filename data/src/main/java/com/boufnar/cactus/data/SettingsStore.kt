@@ -34,6 +34,8 @@ class SettingsStore(private val context: Context) {
     private val glassKey = booleanPreferencesKey("glass")
     private val welcomedKey = booleanPreferencesKey("welcomed")
     private val updateCheckKey = longPreferencesKey("update_check")
+    private val shortcutsKey = stringPreferencesKey("shortcuts")
+    private val wallpaperKey = stringPreferencesKey("wallpaper")
     private val blockingKey = booleanPreferencesKey("blocking")
     private val allowedSitesKey = stringSetPreferencesKey("allowed_sites")
 
@@ -49,6 +51,25 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setGlass(on: Boolean) {
         context.settings.edit { it[glassKey] = on }
+    }
+
+    val shortcuts: Flow<List<Shortcut>> = context.settings.data.map { saved ->
+        saved[shortcutsKey]?.let(Shortcut::fromText) ?: Shortcut.DEFAULTS
+    }
+
+    suspend fun changeShortcuts(change: (List<Shortcut>) -> List<Shortcut>) {
+        context.settings.edit { saved ->
+            val old = saved[shortcutsKey]?.let(Shortcut::fromText) ?: Shortcut.DEFAULTS
+            saved[shortcutsKey] = Shortcut.toText(change(old).distinctBy { it.url })
+        }
+    }
+
+    val wallpaper: Flow<Wallpaper> = context.settings.data.map { saved ->
+        Wallpaper.entries.find { it.name == saved[wallpaperKey] } ?: Wallpaper.DUNES
+    }
+
+    suspend fun setWallpaper(wallpaper: Wallpaper) {
+        context.settings.edit { it[wallpaperKey] = wallpaper.name }
     }
 
     /** When Cactus last looked for a new version of itself, or 0. */

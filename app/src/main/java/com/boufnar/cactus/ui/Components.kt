@@ -106,17 +106,17 @@ val LocalBottomSpace = staticCompositionLocalOf { 0.dp }
 private fun siteColor(url: String): Color =
     Color.hsl(((displayHost(url).hashCode() % 360) + 360f) % 360f, 0.45f, 0.36f)
 
-private fun siteLetter(url: String): String =
-    displayHost(url).firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "•"
+private fun siteLetter(name: String): String =
+    name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "•"
 
-/** A round sign for a site. */
+/** A round sign for a site, with the first letter of [name]. */
 @Composable
-fun SiteBadge(url: String, size: Dp = 40.dp) {
+fun SiteBadge(url: String, size: Dp = 40.dp, name: String = displayHost(url)) {
     Box(
         Modifier.size(size).background(siteColor(url), CircleShape).clearAndSetSemantics { },
         contentAlignment = Alignment.Center
     ) {
-        Text(siteLetter(url), color = Color.White, fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Medium)
+        Text(siteLetter(name), color = Color.White, fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -198,7 +198,7 @@ fun PagePicture(url: String, preview: TabPreview?, modifier: Modifier) {
             preview != null && preview.url == url ->
                 Image(preview.image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
             else -> Text(
-                siteLetter(url), Modifier.clearAndSetSemantics { },
+                siteLetter(displayHost(url)), Modifier.clearAndSetSemantics { },
                 color = Color.White.copy(alpha = 0.85f), fontSize = 56.sp, fontWeight = FontWeight.Bold
             )
         }

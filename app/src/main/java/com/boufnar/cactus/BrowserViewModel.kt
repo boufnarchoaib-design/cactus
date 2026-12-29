@@ -14,8 +14,10 @@ import com.boufnar.cactus.data.Bookmark
 import com.boufnar.cactus.data.GroupRow
 import com.boufnar.cactus.data.HistoryEntry
 import com.boufnar.cactus.data.SearchEngine
+import com.boufnar.cactus.data.Shortcut
 import com.boufnar.cactus.data.Suggestion
 import com.boufnar.cactus.data.TabRow
+import com.boufnar.cactus.data.Wallpaper
 import com.boufnar.cactus.data.likePattern
 import com.boufnar.cactus.engine.AddressInput
 import com.boufnar.cactus.engine.BrowserEngine
@@ -285,6 +287,39 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             }
             showMessage(if (done) R.string.export_done else R.string.export_failed)
         }
+    }
+
+    // Home
+
+    val shortcuts: StateFlow<List<Shortcut>> =
+        app.settings.shortcuts.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val wallpaper: StateFlow<Wallpaper> =
+        app.settings.wallpaper.stateIn(viewModelScope, SharingStarted.Eagerly, Wallpaper.DUNES)
+
+    fun setWallpaper(wallpaper: Wallpaper) {
+        app.scope.launch { app.settings.setWallpaper(wallpaper) }
+    }
+
+    /** Puts [new] in the place of [old], or at the end. */
+    fun saveShortcut(old: Shortcut?, new: Shortcut) {
+        app.scope.launch {
+            app.settings.changeShortcuts { all -> if (old in all) all.map { if (it == old) new else it } else all + new }
+        }
+    }
+
+    fun addShortcut(tab: TabInfo) {
+        saveShortcut(null, Shortcut(tab.title, tab.url))
+        showMessage(R.string.shortcut_added)
+    }
+
+    fun removeShortcut(shortcut: Shortcut) {
+        val index = shortcuts.value.indexOf(shortcut)
+        app.scope.launch { app.settings.changeShortcuts { it - shortcut } }
+        messageQueue.trySend(UserMessage(R.string.shortcut_removed, button = R.string.undo) {
+            app.scope.launch {
+                app.settings.changeShortcuts { it.toMutableList().apply { add(index.coerceIn(0, size), shortcut) } }
+            }
+        })
     }
 
     // Downloads

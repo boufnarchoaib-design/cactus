@@ -134,6 +134,20 @@
     <string name="export_done">Bookmarks saved</string>
     <string name="export_failed">The bookmarks couldn\'t be saved</string>
 
+    <string name="add">Add</string>
+    <string name="add_shortcut">Add shortcut</string>
+    <string name="edit_shortcut">Edit shortcut</string>
+    <string name="remove_shortcut">Remove shortcut</string>
+    <string name="shortcut_address">Address</string>
+    <string name="add_to_home">Add to Home</string>
+    <string name="shortcut_added">Added to Home. Hold a shortcut to change it.</string>
+    <string name="shortcut_removed">Shortcut removed</string>
+    <string name="wallpaper">Home wallpaper</string>
+    <string name="wallpaper_dunes">Green dunes</string>
+    <string name="wallpaper_sunset">Sunset</string>
+    <string name="wallpaper_night">Night</string>
+    <string name="wallpaper_none">None</string>
+
     <string name="check_updates">Check for updates</string>
     <string name="install_update">Install version %s</string>
     <string name="update_available">Cactus %s is available</string>

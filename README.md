@@ -11,6 +11,7 @@ It has:
 - **Import and export of bookmarks**: reads the HTML file of other browsers and the ZIP file of Google Takeout
 - **Private tabs** with their own cookies, which are deleted when the last one is closed
 - **Tab groups** with a name and a color
+- **Home page** with a search box, your own shortcuts and a choice of wallpapers
 - **Undo** when you close a tab by accident, and buttons to copy, paste and share addresses
 - **Choice of search engine:** DuckDuckGo, Google, Bing, Brave Search or Ecosia
 - **Home, Tabs, Search, Downloads and You** in one floating bar. Home and Tabs show your open tabs as pictures, which are never saved.

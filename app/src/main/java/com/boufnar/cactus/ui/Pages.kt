@@ -3,7 +3,11 @@ package com.boufnar.cactus.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.PaddingValues
@@ -43,7 +47,7 @@ private enum class HomePart(@param:StringRes val text: Int) {
     ALL(R.string.all), TABS(R.string.tabs), BOOKMARKS(R.string.bookmarks), RECENT(R.string.recent)
 }
 
-/** Shown in a new tab: the other tabs, bookmarks and the last visited pages. */
+/** Shown in a new tab: [hero] fills the first screen. Below it are the other tabs, bookmarks and the last visited pages. */
 @Composable
 fun StartPage(
     tabs: List<TabInfo>,
@@ -55,50 +59,59 @@ fun StartPage(
     onCloseTab: (Long) -> Unit,
     onOpen: (String) -> Unit,
     isPrivate: Boolean,
-    welcome: @Composable () -> Unit
+    list: LazyListState,
+    hero: @Composable () -> Unit
 ) {
     var part by rememberSaveable { mutableStateOf(HomePart.ALL) }
     val all = part == HomePart.ALL
     // The tabs opened last are the most likely ones to go back to
     val openTabs = tabs.filterNot { it.isStartPage }.asReversed().let { if (all) it.take(2) else it }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomSpace.current)) {
-        item { TopBar(stringResource(R.string.app_name), R.drawable.ic_cactus) }
-        item { SearchBox(onSearch) }
-        item { if (isPrivate) PrivateCard() else welcome() }
-        if (!isPrivate) item {
-            LazyRow(
-                Modifier.padding(vertical = 14.dp).selectableGroup(),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(HomePart.entries) { Chip(stringResource(it.text), it == part) { part = it } }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Leaves the row of buttons below in sight, as a sign that there is more
+        val heroHeight = (maxHeight - LocalBottomSpace.current - 72.dp).coerceAtLeast(0.dp)
+        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = LocalBottomSpace.current)) {
+            if (isPrivate) {
+                item { TopBar(stringResource(R.string.app_name), R.drawable.ic_cactus) }
+                item { SearchBox(onSearch) }
+                item { PrivateCard() }
+            } else {
+                item { Box(Modifier.fillMaxWidth().heightIn(min = heroHeight), Alignment.TopCenter) { hero() } }
             }
-        }
-        if (all || part == HomePart.TABS) {
-            items(openTabs, key = { "tab ${it.id}" }) { tab ->
-                TabCard(tab, previews[tab.id], current = false, { onSelectTab(tab.id) }, { onCloseTab(tab.id) })
+            if (!isPrivate) item {
+                LazyRow(
+                    Modifier.padding(vertical = 14.dp).selectableGroup(),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(HomePart.entries) { Chip(stringResource(it.text), it == part) { part = it } }
+                }
             }
-        }
-        if ((all || part == HomePart.BOOKMARKS) && bookmarks.isNotEmpty()) {
-            if (all) item { SectionTitle(stringResource(R.string.bookmarks)) }
-            items(if (all) bookmarks.take(6) else bookmarks, key = { "bookmark ${it.url}" }) {
-                LinkRow(it.title, it.url, onClick = { onOpen(it.url) })
+            if (all || part == HomePart.TABS) {
+                items(openTabs, key = { "tab ${it.id}" }) { tab ->
+                    TabCard(tab, previews[tab.id], current = false, { onSelectTab(tab.id) }, { onCloseTab(tab.id) })
+                }
             }
-        }
-        if ((all || part == HomePart.RECENT) && history.isNotEmpty()) {
-            if (all) item { SectionTitle(stringResource(R.string.recent)) }
-            items(history.take(if (all) 8 else 50), key = { "recent ${it.url}" }) {
-                LinkRow(it.title, it.url, onClick = { onOpen(it.url) })
+            if ((all || part == HomePart.BOOKMARKS) && bookmarks.isNotEmpty()) {
+                if (all) item { SectionTitle(stringResource(R.string.bookmarks)) }
+                items(if (all) bookmarks.take(6) else bookmarks, key = { "bookmark ${it.url}" }) {
+                    LinkRow(it.title, it.url, onClick = { onOpen(it.url) })
+                }
             }
-        }
-        val empty = when (part) {
-            HomePart.ALL -> openTabs.isEmpty() && bookmarks.isEmpty() && history.isEmpty()
-            HomePart.TABS -> openTabs.isEmpty()
-            HomePart.BOOKMARKS -> bookmarks.isEmpty()
-            HomePart.RECENT -> history.isEmpty()
-        }
-        if (empty && !isPrivate) item {
-            EmptyState(R.drawable.ic_cactus, stringResource(R.string.home_empty))
+            if ((all || part == HomePart.RECENT) && history.isNotEmpty()) {
+                if (all) item { SectionTitle(stringResource(R.string.recent)) }
+                items(history.take(if (all) 8 else 50), key = { "recent ${it.url}" }) {
+                    LinkRow(it.title, it.url, onClick = { onOpen(it.url) })
+                }
+            }
+            val empty = when (part) {
+                HomePart.ALL -> openTabs.isEmpty() && bookmarks.isEmpty() && history.isEmpty()
+                HomePart.TABS -> openTabs.isEmpty()
+                HomePart.BOOKMARKS -> bookmarks.isEmpty()
+                HomePart.RECENT -> history.isEmpty()
+            }
+            if (empty && !isPrivate) item {
+                EmptyState(R.drawable.ic_cactus, stringResource(R.string.home_empty))
+            }
         }
     }
 }

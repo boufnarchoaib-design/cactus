@@ -40,6 +40,7 @@ fun MainMenu(
     onNewPrivateTab: (() -> Unit)?,
     onShare: () -> Unit,
     onToggleBookmark: () -> Unit,
+    onAddShortcut: () -> Unit,
     onOpen: (Screen) -> Unit
 ) {
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
@@ -53,6 +54,7 @@ fun MainMenu(
                 enabled = !tab.isStartPage,
                 onClick = onToggleBookmark
             )
+            MenuRow(R.drawable.ic_home, R.string.add_to_home, enabled = !tab.isStartPage, onClick = onAddShortcut)
             MenuRow(R.drawable.ic_share, R.string.share, onClick = onShare)
             MenuRow(R.drawable.ic_bookmark, R.string.bookmarks) { onOpen(Screen.BOOKMARKS) }
             MenuRow(R.drawable.ic_history, R.string.history) { onOpen(Screen.HISTORY) }

@@ -25,6 +25,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -139,6 +140,9 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         isSystemInDarkTheme() -> Color(0xFF33234F)
         else -> Color(0xFFE3D5FA)
     }
+    val shortcuts by viewModel.shortcuts.collectAsStateWithLifecycle()
+    val wallpaper by viewModel.wallpaper.collectAsStateWithLifecycle()
+    val homeList = rememberLazyListState()
     var showPrivateTabs by rememberSaveable { mutableStateOf(false) }
     // Keeps private pages out of screenshots and of the pictures in Android's list of recent apps
     val secret = isPrivate || screen == Screen.TABS && showPrivateTabs
@@ -245,6 +249,13 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         // The glass shows all of this, so every screen has to be in here
         Box(Modifier.fillMaxSize().backdropSource(backdrop).background(MaterialTheme.colorScheme.surface)) {
+            if (tab?.isStartPage == true && !isPrivate) {
+                HomeWallpaper(wallpaper, Modifier.fillMaxSize().graphicsLayer {
+                    // Fades when the list comes up, which would be hard to read on it
+                    val scrolled = if (homeList.firstVisibleItemIndex > 0) 1f else homeList.firstVisibleItemScrollOffset / (size.height * 0.4f)
+                    alpha = 1f - scrolled.coerceIn(0f, 1f)
+                })
+            }
             if (tab != null) Box(
                 Modifier
                     .fillMaxSize()
@@ -272,8 +283,22 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                             onCloseTab = viewModel::closeTab,
                             onOpen = ::openPage,
                             isPrivate = isPrivate,
-                            welcome = { if (welcomed == false) WelcomeCard(viewModel::closeWelcome) }
-                        )
+                            list = homeList
+                        ) {
+                            Column(
+                                Modifier.widthIn(max = 600.dp).padding(horizontal = 12.dp).padding(top = 56.dp),
+                                verticalArrangement = Arrangement.spacedBy(20.dp)
+                            ) {
+                                HomeTitle()
+                                SearchBox({ open(Screen.ADDRESS) }, 64.dp)
+                                if (welcomed == false) WelcomeCard(viewModel::closeWelcome)
+                                HomeTools(
+                                    onPrivateTab = if (engine.canBePrivate) ({ engine.newTab(isPrivate = true) }) else null,
+                                    onOpen = ::open
+                                )
+                                HomeShortcuts(shortcuts, ::openPage, viewModel::saveShortcut, viewModel::removeShortcut)
+                            }
+                        }
                     }
                     error != null -> ErrorPage(error, onRetry = engine::reload)
                     else -> WebPage(engine, tab, visible = screen == Screen.BROWSER, onScroll = scroll::onScroll)
@@ -364,6 +389,10 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     onToggleBookmark = {
                         showMenu = false
                         viewModel.toggleBookmark(tab)
+                    },
+                    onAddShortcut = {
+                        showMenu = false
+                        viewModel.addShortcut(tab)
                     },
                     onOpen = ::open
                 )

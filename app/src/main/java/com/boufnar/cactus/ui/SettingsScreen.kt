@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.boufnar.cactus.BrowserViewModel
 import com.boufnar.cactus.R
 import com.boufnar.cactus.data.SearchEngine
+import com.boufnar.cactus.data.Wallpaper
 import com.boufnar.cactus.update.UpdateState
 
 private const val SOURCE_CODE = "https://github.com/$AUTHOR/cactus"
@@ -66,6 +67,8 @@ private const val SOURCE_CODE = "https://github.com/$AUTHOR/cactus"
 fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: () -> Unit) {
     val selected by viewModel.searchEngine.collectAsStateWithLifecycle()
     val glass by viewModel.glass.collectAsStateWithLifecycle()
+    val wallpaper by viewModel.wallpaper.collectAsStateWithLifecycle()
+    var chooseWallpaper by remember { mutableStateOf(false) }
     var chooseEngine by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -86,6 +89,10 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: ()
             SettingsGroup(R.string.blocking) { BlockingSettingsItems(viewModel) }
             SettingsGroup(R.string.bookmarks) { BookmarkFileItems(viewModel) }
             SettingsGroup(R.string.look) {
+                SettingsItem(
+                    R.drawable.ic_home, stringResource(R.string.wallpaper), stringResource(wallpaper.text),
+                    Modifier.clickable { chooseWallpaper = true }
+                )
                 SettingsItem(
                     R.drawable.ic_glass, stringResource(R.string.glass), stringResource(R.string.glass_text),
                     Modifier.toggleable(glass, role = Role.Switch, onValueChange = viewModel::setGlass)
@@ -155,6 +162,35 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: ()
         )
     }
 
+    if (chooseWallpaper) {
+        AlertDialog(
+            onDismissRequest = { chooseWallpaper = false },
+            title = { Text(stringResource(R.string.wallpaper)) },
+            text = {
+                Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
+                    Wallpaper.entries.forEach { choice ->
+                        Row(
+                            Modifier.fillMaxWidth().height(72.dp).selectable(choice == wallpaper, role = Role.RadioButton) {
+                                viewModel.setWallpaper(choice)
+                                chooseWallpaper = false
+                            },
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(choice == wallpaper, onClick = null)
+                            Text(
+                                stringResource(choice.text), Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge
+                            )
+                            HomeWallpaper(choice, Modifier.size(56.dp, 64.dp).clip(RoundedCornerShape(12.dp)))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton({ chooseWallpaper = false }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
+
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
@@ -170,6 +206,14 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: ()
         )
     }
 }
+
+private val Wallpaper.text: Int
+    @StringRes get() = when (this) {
+        Wallpaper.DUNES -> R.string.wallpaper_dunes
+        Wallpaper.SUNSET -> R.string.wallpaper_sunset
+        Wallpaper.NIGHT -> R.string.wallpaper_night
+        Wallpaper.NONE -> R.string.wallpaper_none
+    }
 
 @Composable
 private fun BookmarkFileItems(viewModel: BrowserViewModel) {

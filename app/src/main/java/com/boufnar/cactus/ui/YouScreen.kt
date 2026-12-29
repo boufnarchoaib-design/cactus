@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.boufnar.cactus.R
 import com.boufnar.cactus.data.HistoryEntry
@@ -133,7 +134,7 @@ private fun Tile(@DrawableRes icon: Int, text: String, modifier: Modifier, onCli
 
 /** A wide search box that opens the address editor. */
 @Composable
-fun SearchBox(onClick: () -> Unit) {
+fun SearchBox(onClick: () -> Unit, height: Dp = 52.dp) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -141,7 +142,7 @@ fun SearchBox(onClick: () -> Unit) {
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(role = Role.Button, onClick = onClick)
-            .height(52.dp)
+            .height(height)
             .padding(horizontal = 18.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
