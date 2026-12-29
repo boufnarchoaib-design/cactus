@@ -2,9 +2,11 @@ package com.boufnar.cactus.data
 
 import android.content.Context
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -23,8 +25,13 @@ enum class SearchEngine(val label: String, val prefix: String) {
     ECOSIA("Ecosia", "https://www.ecosia.org/search?q=")
 }
 
+/** [allowedSites] are the sites where nothing is blocked. */
+data class BlockingSettings(val enabled: Boolean = true, val allowedSites: Set<String> = emptySet())
+
 class SettingsStore(private val context: Context) {
     private val searchEngineKey = stringPreferencesKey("search_engine")
+    private val blockingKey = booleanPreferencesKey("blocking")
+    private val allowedSitesKey = stringSetPreferencesKey("allowed_sites")
 
     val searchEngine: Flow<SearchEngine> = context.settings.data.map { saved ->
         SearchEngine.entries.find { it.name == saved[searchEngineKey] } ?: SearchEngine.DUCKDUCKGO
@@ -32,5 +39,17 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setSearchEngine(engine: SearchEngine) {
         context.settings.edit { it[searchEngineKey] = engine.name }
+    }
+
+    val blocking: Flow<BlockingSettings> = context.settings.data.map { saved ->
+        BlockingSettings(saved[blockingKey] ?: true, saved[allowedSitesKey].orEmpty())
+    }
+
+    suspend fun setBlocking(enabled: Boolean) {
+        context.settings.edit { it[blockingKey] = enabled }
+    }
+
+    suspend fun setAllowedSites(change: (Set<String>) -> Set<String>) {
+        context.settings.edit { it[allowedSitesKey] = change(it[allowedSitesKey].orEmpty()) }
     }
 }

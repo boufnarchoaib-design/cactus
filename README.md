@@ -1,16 +1,17 @@
 # Cactus
 
-A small Android browser. It uses the WebView that is already on your phone, so the download is under 3 MB.
+A small Android browser. It uses the WebView that is already on your phone, so the download is about 4 MB.
 
-Cactus is being built in stages. This is stage 1, the basic browser:
+Cactus is being built in stages. So far it has:
 
 - **Address bar** that searches or opens addresses, with suggestions from your history and bookmarks
 - **Tabs** that come back after a restart, with their back list. Only the current tab and up to two others stay in memory.
+- **Ad and tracker blocking** with EasyList and EasyPrivacy, a counter for each page, and a switch for each site. The lists update weekly.
 - **Bookmarks, history and downloads**
 - **Choice of search engine:** DuckDuckGo, Google, Bing, Brave Search or Ecosia
 - **Light and dark mode**, following the phone
 
-Next are ad and tracker blocking (stage 2) and a glass-like look (stage 3).
+Next is a glass-like look (stage 3).
 
 Requires Android 9 or later.
 
@@ -21,6 +22,7 @@ Some things aren't possible, or not reliable, in a browser based on WebView:
 - Extensions, sync and web push notifications
 - Signing in with Google on many sites, because Google blocks WebView
 - Saving files that a page creates itself (`blob:` and `data:` downloads)
+- Blocking every ad. YouTube ads often get through, blocked ads can leave empty spaces, pop-up tabs opened by a tap aren't blocked, and WebView doesn't say what kind of file a page asks for, so some rules are applied by a best guess.
 
 Pages can't use the camera, microphone or location. Pages with an invalid certificate can't be opened.
 
@@ -47,5 +49,11 @@ To sign a release build, create `AndroidKeys/cactus/keystore.properties` in your
 | Module | Contents |
 | --- | --- |
 | `app` | Screens, and the code that connects the other modules |
-| `engine` | WebView, tabs, downloads, and the `RequestFilter` interface for the ad blocker |
+| `engine` | WebView, tabs, downloads, and the `RequestFilter` interface
 | `data` | Bookmarks, history and open tabs (Room), settings (DataStore) |
+
+`scripts/update-lists.sh` refreshes the filter lists that come with the app.
+
+## Filter lists
+
+EasyList and EasyPrivacy are made by the [EasyList authors](https://easylist.to/) and used under the [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) licence. The copies in this project are shortened: comments and rules that hide page elements were removed.

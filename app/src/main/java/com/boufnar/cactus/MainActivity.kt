@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        viewModel.engine.onStart()
+        viewModel.onStart()
     }
 
     override fun onStop() {

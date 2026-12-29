@@ -5,6 +5,8 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.boufnar.cactus.adblock.AdBlocker
+import com.boufnar.cactus.data.BlockingSettings
 import com.boufnar.cactus.data.Bookmark
 import com.boufnar.cactus.data.HistoryEntry
 import com.boufnar.cactus.data.SearchEngine
@@ -23,8 +25,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -44,14 +48,23 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private val restored = CompletableDeferred<Unit>()
     private val messageQueue = Channel<UserMessage>(Channel.BUFFERED)
 
-    /** The ad blocker of stage 2 goes in as the filter. */
-    val engine = BrowserEngine(app, filter = null, listener = this)
+    val engine = BrowserEngine(
+        app,
+        filter = { app.adBlocker.shouldBlock(it.url, it.pageUrl, it.accept) },
+        listener = this
+    )
     val messages = messageQueue.receiveAsFlow()
 
     val bookmarks: StateFlow<List<Bookmark>> =
         bookmarkDao.all().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val searchEngine: StateFlow<SearchEngine> =
         app.settings.searchEngine.stateIn(viewModelScope, SharingStarted.Eagerly, SearchEngine.DUCKDUCKGO)
+    val blocking: StateFlow<BlockingSettings> =
+        app.settings.blocking.stateIn(viewModelScope, SharingStarted.Eagerly, BlockingSettings())
+    /** When the filter lists were made, or 0 while they load. */
+    val filterDate: StateFlow<Long> = app.adBlocker.listDate
+    private val _updatingFilters = MutableStateFlow(false)
+    val updatingFilters: StateFlow<Boolean> = _updatingFilters.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -74,6 +87,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     private fun tabRows(state: BrowserState) = state.tabs.mapIndexed { index, tab ->
         TabRow(tab.id, tab.url, tab.title, tab.parentId, index, selected = tab.id == state.currentId)
+    }
+
+    fun onStart() {
+        engine.onStart()
+        app.adBlocker.updateIfOld()
     }
 
     fun onStop() {
@@ -149,6 +167,41 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     suspend fun deleteDownload(id: Long) = app.downloads.delete(id)
 
     override fun onDownloadUnsupported() = showMessage(R.string.download_unsupported)
+
+    // Ad blocking
+
+    fun setBlocking(enabled: Boolean) {
+        app.scope.launch { app.settings.setBlocking(enabled) }
+    }
+
+    /** Switches blocking on or off for the site of [url], and loads the page again to show it. */
+    fun setBlockingOnSite(url: String, enabled: Boolean) {
+        val site = AdBlocker.siteOf(url)
+        if (site.isEmpty()) return
+        viewModelScope.launch {
+            // Blocking may be off because of a saved parent domain, which has to go too
+            app.settings.setAllowedSites { sites ->
+                if (enabled) sites.filterNot { AdBlocker.isAllowed(url, setOf(it)) }.toSet() else sites + site
+            }
+            val saved = app.settings.blocking.first()
+            app.adBlocker.apply(AdBlocker.Settings(saved.enabled, saved.allowedSites))
+            engine.reload()
+        }
+    }
+
+    fun forgetAllowedSite(site: String) {
+        app.scope.launch { app.settings.setAllowedSites { it - site } }
+    }
+
+    fun updateFilters() {
+        if (_updatingFilters.value) return
+        _updatingFilters.value = true
+        viewModelScope.launch {
+            val done = app.adBlocker.update()
+            _updatingFilters.value = false
+            showMessage(if (done) R.string.filters_updated else R.string.filters_failed)
+        }
+    }
 
     // Settings
 

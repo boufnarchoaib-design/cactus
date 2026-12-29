@@ -60,6 +60,26 @@
     <string name="data_cleared">Browsing data cleared</string>
     <string name="version">Version %s</string>
 
+    <string name="blocking">Ad and tracker blocking</string>
+    <string name="blocking_text">Stops known ads and trackers before they load</string>
+    <string name="block_on_site">Block on this site</string>
+    <string name="blocking_off_here">Ad blocking is off here</string>
+    <string name="blocking_off_everywhere">Ad blocking is switched off in the settings.</string>
+    <string name="site_broken_hint">If something on this page doesn\'t work, switch this off.</string>
+    <plurals name="requests_blocked">
+        <item quantity="one">%d request blocked on this page</item>
+        <item quantity="other">%d requests blocked on this page</item>
+    </plurals>
+    <string name="update_filters">Update filter lists</string>
+    <string name="filters_date">EasyList and EasyPrivacy from %s. Updated weekly.</string>
+    <string name="filters_loading">Loading…</string>
+    <string name="filters_updating">Updating…</string>
+    <string name="filters_updated">Filter lists updated</string>
+    <string name="filters_failed">Couldn\'t update the filter lists</string>
+    <string name="filters_licence">EasyList and EasyPrivacy are made by the EasyList authors (easylist.to) and used under the CC BY-SA 3.0 licence. Rules that hide page elements were removed.</string>
+    <string name="allowed_sites">Sites without blocking</string>
+    <string name="block_again">Block on %s again</string>
+
     <string name="error_connection">Can\'t open this page</string>
     <string name="error_certificate">This connection isn\'t safe</string>
     <string name="error_certificate_text">The certificate of %s isn\'t valid. Someone could be pretending to be this site, so Cactus didn\'t open it.</string>

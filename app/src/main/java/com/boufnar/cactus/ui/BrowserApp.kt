@@ -38,6 +38,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isInvisible
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.boufnar.cactus.BrowserViewModel
+import com.boufnar.cactus.adblock.AdBlocker
 import com.boufnar.cactus.engine.BrowserEngine
 import com.boufnar.cactus.engine.FullscreenView
 import com.boufnar.cactus.engine.TabInfo
@@ -50,7 +51,9 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val state by engine.state.collectAsStateWithLifecycle()
     val fullscreen by engine.fullscreen.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
+    val blocking by viewModel.blocking.collectAsStateWithLifecycle()
     var screen by rememberSaveable { mutableStateOf(Screen.BROWSER) }
+    var showShield by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
     // Null only for a moment at launch, while the tabs load
@@ -98,6 +101,8 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     tabCount = state.tabs.size,
                     canGoBack = canGoBack,
                     bookmarked = bookmarks.any { it.url == tab.url },
+                    blockingHere = blocking.enabled && !AdBlocker.isAllowed(tab.url, blocking.allowedSites),
+                    onShield = { showShield = true },
                     onAddress = { screen = Screen.ADDRESS },
                     onBack = { engine.goBack() },
                     onForward = engine::goForward,
@@ -158,6 +163,18 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         fullscreen?.let { FullscreenVideo(it, onExit = engine::exitFullscreen) }
     }
 
+    if (showShield && tab != null && !tab.isStartPage) {
+        ShieldDialog(
+            tab,
+            blocking,
+            onBlockHere = { viewModel.setBlockingOnSite(tab.url, it) },
+            onSettings = {
+                showShield = false
+                screen = Screen.SETTINGS
+            },
+            onClose = { showShield = false }
+        )
+    }
     Prompts(viewModel)
 }
 

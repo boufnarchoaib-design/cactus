@@ -27,6 +27,8 @@ data class TabInfo(
     val error: PageError? = null,
     /** False until the site answered. Before that, nothing is known about its connection. */
     val committed: Boolean = false,
+    /** How many requests of this page the filter stopped. */
+    val blocked: Int = 0,
     /** Goes up when the tab gets a new WebView, so the screen knows to show that one. */
     val generation: Int = 0
 ) {

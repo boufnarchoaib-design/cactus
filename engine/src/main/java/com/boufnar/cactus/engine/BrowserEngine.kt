@@ -15,6 +15,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ServiceWorkerClient
+import android.webkit.ServiceWorkerController
 import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -32,6 +34,8 @@ import androidx.webkit.WebViewFeature
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.net.URISyntaxException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,7 +73,19 @@ class BrowserEngine(
         var lastUsed = 0L
         /** The address the main frame is loading, to tell its certificate errors from those of images. */
         var mainUrl = ""
-        @Volatile var pageUrl = ""
+        /** The page on screen, and the one that was asked for but hasn't answered yet. */
+        @Volatile var shown = Load("")
+        @Volatile var next: Load? = null
+        val countPending = AtomicBoolean()
+    }
+
+    /** One visit to a page. Used on WebView's network threads too. */
+    private class Load(@Volatile var url: String) {
+        val blocked = AtomicInteger()
+    }
+
+    init {
+        filter?.let(::filterServiceWorkers)
     }
 
     // Tabs
@@ -335,6 +351,24 @@ class BrowserEngine(
         change(id) { it.copy(canGoBack = view.canGoBack(), canGoForward = view.canGoForward()) }
     }
 
+    /** Requests of service workers don't belong to a WebView, so they are filtered here. */
+    private fun filterServiceWorkers(filter: RequestFilter) {
+        ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
+            override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
+                val page = request.header("Referer") ?: request.header("Origin") ?: return null
+                val blocked = filter.shouldBlock(FilterRequest(request.url.toString(), page, request.header("Accept")))
+                return if (blocked) emptyResponse() else null
+            }
+        })
+    }
+
+    private fun WebResourceRequest.header(name: String): String? =
+        requestHeaders?.entries?.find { it.key.equals(name, ignoreCase = true) }?.value
+
+    private fun emptyResponse() = WebResourceResponse(
+        "text/plain", "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(ByteArray(0))
+    )
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun createPage(id: Long): Page {
         val view = WebView(context)
@@ -387,6 +421,7 @@ class BrowserEngine(
         id: Long, url: String, userAgent: String?, disposition: String?, mimeType: String?, size: Long
     ) {
         val tab = tab(id) ?: return
+        pages[id]?.next = null
         closeIfEmpty(tab)
         if (!AddressInput.isWebUrl(url)) {
             listener.onDownloadUnsupported()
@@ -448,22 +483,38 @@ class BrowserEngine(
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             if (filter == null) return null
-            val blocked = filter.shouldBlock(
-                FilterRequest(request.url.toString(), page.pageUrl, request.isForMainFrame)
-            )
-            if (!blocked) return null
-            return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+            val url = request.url.toString()
+            if (request.isForMainFrame) {
+                page.next = Load(url)
+                return null
+            }
+            // The first requests of a new page can arrive before onPageStarted
+            val load = page.next ?: page.shown
+            if (!filter.shouldBlock(FilterRequest(url, load.url, request.header("Accept")))) return null
+            load.blocked.incrementAndGet()
+            showCount()
+            return emptyResponse()
+        }
+
+        /** Pages can have many requests stopped at once, so the number on screen follows a bit later. */
+        private fun showCount() {
+            if (!page.countPending.compareAndSet(false, true)) return
+            Handler(Looper.getMainLooper()).postDelayed({
+                page.countPending.set(false)
+                if (pages[id] === page) change(id) { it.copy(blocked = page.shown.blocked.get()) }
+            }, COUNT_DELAY)
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             page.mainUrl = url
-            page.pageUrl = url
-            change(id) { it.copy(url = url, loading = true) }
+            page.shown = (page.next ?: Load(url)).also { it.url = url }
+            page.next = null
+            change(id) { it.copy(url = url, loading = true, blocked = page.shown.blocked.get()) }
             updateNavigation(id)
         }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-            page.pageUrl = url
+            page.shown.url = url
             change(id) { it.copy(url = url, committed = true) }
             updateNavigation(id)
             if (isReload || !AddressInput.isWebUrl(url) || tab(id)?.error != null) return
@@ -472,6 +523,8 @@ class BrowserEngine(
         }
 
         override fun onPageFinished(view: WebView, url: String) {
+            // Left over when a page was stopped before it answered
+            page.next = null
             change(id) { it.copy(loading = false) }
             updateNavigation(id)
         }
@@ -547,6 +600,7 @@ class BrowserEngine(
 
     private companion object {
         const val MAX_PAUSED = 2
+        const val COUNT_DELAY = 250L
         val PRIVATE_SCHEMES = setOf("file", "content", "javascript", "data", "blob", "about")
     }
 }

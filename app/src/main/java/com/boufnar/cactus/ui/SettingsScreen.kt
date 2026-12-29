@@ -3,6 +3,7 @@ package com.boufnar.cactus.ui
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.Settings
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,12 +45,7 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit) {
 
     OverlayScreen(stringResource(R.string.settings), onClose) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text(
-                stringResource(R.string.search_engine),
-                Modifier.padding(16.dp),
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.titleSmall
-            )
+            SettingsHeading(R.string.search_engine)
             SearchEngine.entries.forEach { engine ->
                 Row(
                     Modifier
@@ -63,6 +59,8 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit) {
                     Text(engine.label, Modifier.padding(start = 16.dp))
                 }
             }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            BlockingSettingsItems(viewModel)
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             ListItem(
                 headlineContent = { Text(stringResource(R.string.default_browser)) },
@@ -103,4 +101,14 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit) {
             dismissButton = { TextButton({ confirmClear = false }) { Text(stringResource(R.string.cancel)) } }
         )
     }
+}
+
+@Composable
+fun SettingsHeading(@StringRes text: Int) {
+    Text(
+        stringResource(text),
+        Modifier.padding(16.dp),
+        color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.titleSmall
+    )
 }
