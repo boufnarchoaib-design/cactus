@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The logos of visited sites. They come from the sites themselves while a page loads, so no other
+ * The logos of visited sites and of shortcuts. They come from the sites themselves, so no other
  * service learns which sites are visited. Use it on the main thread.
  */
 class SiteIcons(context: Context, private val scope: CoroutineScope) {
@@ -26,17 +26,35 @@ class SiteIcons(context: Context, private val scope: CoroutineScope) {
     private val icons = mutableStateMapOf<String, ImageBitmap>()
     /** Sites whose logo arrived since the app started. */
     private val fresh = mutableSetOf<String>()
+    /** Sites that were asked for their logo since the app started. */
+    private val asked = mutableSetOf<String>()
+    private val loading = scope.launch {
+        val saved = withContext(disk) {
+            val files = folder.listFiles().orEmpty().sortedByDescending { it.lastModified() }
+            files.drop(MAX_ICONS).forEach { it.delete() }
+            files.take(MAX_ICONS).mapNotNull { file ->
+                BitmapFactory.decodeFile(file.path)?.let { file.name to it.asImageBitmap() }
+            }
+        }
+        for ((site, icon) in saved) if (site !in icons) icons[site] = icon
+    }
 
-    init {
+    /** Asks the sites of [urls] for their logo, if it isn't known yet. */
+    fun findMissing(urls: List<String>, userAgent: String) {
         scope.launch {
-            val saved = withContext(disk) {
-                val files = folder.listFiles().orEmpty().sortedByDescending { it.lastModified() }
-                files.drop(MAX_ICONS).forEach { it.delete() }
-                files.take(MAX_ICONS).mapNotNull { file ->
-                    BitmapFactory.decodeFile(file.path)?.let { file.name to it.asImageBitmap() }
+            loading.join()
+            for (url in urls) {
+                val site = siteKey(url.toUri().host) ?: continue
+                if (site in icons || !asked.add(site)) continue
+                launch {
+                    try {
+                        withContext(Dispatchers.IO) { IconFinder.find(url, userAgent) }?.let { add(url, it) }
+                    } catch (_: IOException) {
+                        // Probably offline, so the next call may try again
+                        asked -= site
+                    }
                 }
             }
-            for ((site, icon) in saved) if (site !in icons) icons[site] = icon
         }
     }
 
@@ -47,7 +65,10 @@ class SiteIcons(context: Context, private val scope: CoroutineScope) {
         val site = siteKey(url.toUri().host) ?: return
         if (icon.width < 8 || icon.height < 8) return
         val old = icons[site]
-        if (!fresh.add(site) && old != null && old.width >= minOf(icon.width, MAX_SIZE)) return
+        val width = minOf(icon.width, MAX_SIZE)
+        val isFirst = fresh.add(site)
+        // One of the same size may be newer than the saved one
+        if (old != null && (old.width > width || !isFirst && old.width == width)) return
         val largest = maxOf(icon.width, icon.height)
         val small = if (largest <= MAX_SIZE) icon
         else icon.scale((icon.width * MAX_SIZE / largest).coerceAtLeast(1), (icon.height * MAX_SIZE / largest).coerceAtLeast(1))
@@ -67,6 +88,7 @@ class SiteIcons(context: Context, private val scope: CoroutineScope) {
     fun clear() {
         icons.clear()
         fresh.clear()
+        asked.clear()
         scope.launch(disk) { folder.deleteRecursively() }
     }
 

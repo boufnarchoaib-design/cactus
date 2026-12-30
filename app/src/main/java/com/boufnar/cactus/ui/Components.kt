@@ -195,7 +195,7 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** The picture of a page, or its site's color when there is none. */
+/** The picture of a page, or its site's color and logo when there is none. */
 @Composable
 fun PagePicture(url: String, preview: TabPreview?, modifier: Modifier) {
     val shape = RoundedCornerShape(20.dp)
@@ -211,6 +211,7 @@ fun PagePicture(url: String, preview: TabPreview?, modifier: Modifier) {
             )
             preview != null && preview.url == url ->
                 Image(preview.image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+            LocalSiteIcons.current?.get(url) != null -> SiteBadge(url, 80.dp)
             else -> Text(
                 siteLetter(displayHost(url)), Modifier.clearAndSetSemantics { },
                 color = Color.White.copy(alpha = 0.85f), fontSize = 56.sp, fontWeight = FontWeight.Bold

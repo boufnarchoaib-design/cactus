@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import android.webkit.WebSettings
 import androidx.annotation.StringRes
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.graphics.ImageBitmap
@@ -119,6 +120,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             restored.complete(Unit)
             saveTabsOnChange()
         }
+        viewModelScope.launch { app.settings.shortcuts.distinctUntilChanged().collect(::findShortcutIcons) }
         viewModelScope.launch { filterDate.collect { if (it > 0) engine.hideAds() } }
         viewModelScope.launch { combine(app.settings.textSize, app.settings.darkPages, ::PageLook).collect(engine::setLook) }
         viewModelScope.launch {
@@ -174,8 +176,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (tab != null) engine.select(tab.id) else engine.newTab(isPrivate = false)
     }
 
+    /** Shortcuts would show only a letter until their site is visited. */
+    private fun findShortcutIcons(shortcuts: List<Shortcut>) {
+        if (shortcuts.isNotEmpty()) icons.findMissing(shortcuts.map { it.url }, WebSettings.getDefaultUserAgent(app))
+    }
+
     fun onStart() {
         engine.onStart()
+        findShortcutIcons(shortcuts.value)
         app.adBlocker.updateIfOld()
         viewModelScope.launch { checkForUpdateDaily() }
     }
