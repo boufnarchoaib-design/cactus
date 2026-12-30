@@ -2,7 +2,7 @@
 
 A small Android browser. It uses the WebView that is already on your phone, so the download is about 4 MB.
 
-**[Website](https://ch-b-dev.github.io/cactus/)** · **[Download](https://github.com/ch-b-dev/cactus/releases/latest)**
+**[Website](https://ch-b-dev.github.io/cactus/)** · **[Download](https://github.com/ch-b-dev/cactus/releases/latest)** · **[Cactus for Windows](https://github.com/ch-b-dev/cactus-desktop)**
 
 <p>
   <img src="docs/img/home.jpg" width="24%" alt="Home page with a search box, shortcuts and a wallpaper">

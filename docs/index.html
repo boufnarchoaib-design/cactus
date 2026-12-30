@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cactus, a small Android browser that blocks ads</title>
-<meta name="description" content="Cactus is a small, free Android browser with ad blocking, private tabs, tab groups and your own home page. The download is about 4 MB.">
+<title>Cactus, a small browser for Android and Windows that blocks ads</title>
+<meta name="description" content="Cactus is a small, free Android browser with ad blocking, private tabs, tab groups and your own home page. The download is about 4 MB. There is a version for Windows too.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta property="og:title" content="Cactus">
-<meta property="og:description" content="A small Android browser that blocks ads.">
+<meta property="og:description" content="A small browser for Android and Windows that blocks ads.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ch-b-dev.github.io/cactus/">
 <meta property="og:image" content="https://ch-b-dev.github.io/cactus/img/home.jpg">
@@ -36,7 +36,7 @@
         <a class="button" href="https://github.com/ch-b-dev/cactus/releases/latest">Download the APK</a>
         <a class="button quiet" href="https://github.com/ch-b-dev/cactus">Source code</a>
       </p>
-      <p class="note">Requires Android 9 or later.</p>
+      <p class="note">Requires Android 9 or later. There is also <a href="#windows">Cactus for Windows</a>.</p>
     </div>
     <img class="phone" src="img/home.jpg" width="720" height="1600" alt="The home page of Cactus: a search box, round site shortcuts and a green desert at night">
   </div>
@@ -68,9 +68,31 @@
     </dl>
   </section>
 
+  <section class="wrap" id="windows" aria-labelledby="windows-title">
+    <h2 id="windows-title">Cactus for Windows</h2>
+    <div class="windows">
+      <div>
+        <p>A browser for your PC with the same name and the same ad blocking. It uses the WebView2 engine of Windows, so the download is about 46 MB.</p>
+        <ul>
+          <li>Tabs in colored groups that come back after a restart</li>
+          <li>Blocks ads and trackers with EasyList and EasyPrivacy</li>
+          <li>Tries the encrypted address of a site first</li>
+          <li>Private windows that forget cookies and history when you close them</li>
+          <li>Unused tabs go to sleep and give memory back</li>
+        </ul>
+        <p class="actions">
+          <a class="button" href="https://github.com/ch-b-dev/cactus-desktop/releases/latest">Download for Windows</a>
+          <a class="button quiet" href="https://github.com/ch-b-dev/cactus-desktop">Source code</a>
+        </p>
+        <p class="note">Requires 64-bit Windows 10 (1809 or later) or 11. The installer isn't signed, so Windows SmartScreen may warn about it. Tabs and bookmarks don't sync with your phone.</p>
+      </div>
+      <img src="img/windows.jpg" width="1800" height="1125" loading="lazy" alt="Cactus on Windows with a tab group called Plants and a Wikipedia article about cactuses">
+    </div>
+  </section>
+
   <section class="wrap two">
     <div>
-      <h2>How to install</h2>
+      <h2>How to install on Android</h2>
       <ol>
         <li>On your phone, open the <a href="https://github.com/ch-b-dev/cactus/releases/latest">latest release</a> and download the file that ends in <code>.apk</code>.</li>
         <li>Open the file. Android may ask you to allow installs from your browser.</li>
@@ -78,7 +100,7 @@
       </ol>
     </div>
     <div>
-      <h2>What it can't do</h2>
+      <h2>What the Android app can't do</h2>
       <ul>
         <li>Block every ad. YouTube ads often get through.</li>
         <li>Sign in with Google on many sites, because Google blocks browsers of this kind.</li>
