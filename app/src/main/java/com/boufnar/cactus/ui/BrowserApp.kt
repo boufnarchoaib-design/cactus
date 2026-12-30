@@ -561,16 +561,22 @@ private fun printPage(activity: Activity, engine: BrowserEngine, tab: TabInfo) {
 private fun takePreview(window: Window, onDone: (ImageBitmap) -> Unit) {
     val root = window.decorView
     val top = ViewCompat.getRootWindowInsets(root)?.getInsets(WindowInsetsCompat.Type.systemBars())?.top ?: 0
-    val height = minOf(root.width * 9 / 16, root.height - top)
+    val height = minOf(root.width, root.height - top)
     if (root.width == 0 || height <= 0) return
     val image = createBitmap(PREVIEW_WIDTH, PREVIEW_WIDTH * height / root.width, Bitmap.Config.RGB_565)
     try {
         PixelCopy.request(window, Rect(0, top, root.width, top + height), image, { result ->
-            if (result == PixelCopy.SUCCESS) onDone(image.asImageBitmap())
+            if (result == PixelCopy.SUCCESS && !isOneColor(image)) onDone(image.asImageBitmap())
         }, Handler(Looper.getMainLooper()))
     } catch (_: IllegalArgumentException) {
         // The window has nothing on it yet
     }
+}
+
+/** A page that is still loading has nothing but its background, and the logo of the site says more. */
+private fun isOneColor(image: Bitmap): Boolean {
+    val first = image.getPixel(0, 0)
+    return (0 until image.height step 6).all { y -> (0 until image.width step 6).all { x -> image.getPixel(x, y) == first } }
 }
 
 private const val PREVIEW_WIDTH = 540

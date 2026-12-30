@@ -7,15 +7,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -24,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -32,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -44,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -56,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.boufnar.cactus.BrowserViewModel
 import com.boufnar.cactus.R
+import com.boufnar.cactus.TabPreview
 import com.boufnar.cactus.engine.BrowserState
 import com.boufnar.cactus.engine.TabGroup
 import com.boufnar.cactus.engine.TabInfo
@@ -185,26 +193,35 @@ fun TabsScreen(
         // Each kind of tabs keeps its own place in the list
         key(showPrivate) {
             val current = remember { rows.indexOfFirst { it.tab?.id == state.currentId }.coerceAtLeast(0) }
-            val list = rememberLazyListState(current)
+            val grid = rememberLazyGridState(current)
             LaunchedEffect(changed, rows) {
                 val index = rows.indexOfFirst { it.tab == null && it.group?.id == changed }
                 if (changed == null || index < 0) return@LaunchedEffect
-                list.animateScrollToItem(index)
+                grid.animateScrollToItem(index)
                 changed = null
             }
-            LazyColumn(Modifier.fillMaxSize(), list, contentPadding = bottomPadding()) {
-                items(rows, key = { row -> row.tab?.let { "tab ${it.id}" } ?: "group ${row.group?.id}" }) { row ->
+            LazyVerticalGrid(
+                GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), grid,
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = LocalBottomSpace.current),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(
+                    rows,
+                    key = { row -> row.tab?.let { "tab ${it.id}" } ?: "group ${row.group?.id}" },
+                    span = { row -> GridItemSpan(if (row.tab == null) maxLineSpan else 1) }
+                ) { row ->
                     val tab = row.tab
                     val group = row.group
                     if (tab != null) {
                         SwipeToDismissBox(
                             state = rememberSwipeToDismissBoxState(),
                             backgroundContent = {},
-                            modifier = Modifier.animateItem().padding(start = if (group != null) 24.dp else 0.dp),
+                            modifier = Modifier.animateItem(),
                             onDismiss = { viewModel.closeTab(tab.id) }
                         ) {
-                            TabCard(
-                                tab, viewModel.previews[tab.id], tab.id == state.currentId,
+                            TabTile(
+                                tab, viewModel.previews[tab.id], tab.id == state.currentId, group?.let(::colorOf),
                                 onClick = {
                                     engine.select(tab.id)
                                     onLeave()
@@ -232,6 +249,45 @@ fun TabsScreen(
     } }
 }
 
+/** An open tab in the grid: its name above its picture. Tabs of a group have its [groupColor]. */
+@Composable
+private fun TabTile(
+    tab: TabInfo, preview: TabPreview?, current: Boolean, groupColor: Color?,
+    onClick: () -> Unit, onClose: () -> Unit, onGroup: () -> Unit
+) {
+    val url = if (tab.isStartPage) "" else tab.url
+    val title = if (tab.isStartPage) stringResource(if (tab.isPrivate) R.string.new_private_tab else R.string.new_tab) else tab.title.ifBlank { displayHost(url) }
+    val shape = RoundedCornerShape(20.dp)
+    val background = MaterialTheme.colorScheme.surfaceContainerHigh
+    Column(
+        Modifier
+            .clip(shape)
+            .background(groupColor?.copy(alpha = 0.35f)?.compositeOver(background) ?: background)
+            .then(if (current) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
+            .selectable(current, role = Role.Button, onClick = onClick)
+            .padding(start = 6.dp, end = 6.dp, bottom = 6.dp)
+    ) {
+        Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (url.isNotEmpty()) SiteBadge(url, 24.dp)
+            Text(
+                title, Modifier.weight(1f).padding(start = if (url.isEmpty()) 2.dp else 8.dp),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium
+            )
+            IconAction(R.drawable.ic_close, stringResource(R.string.close_tab), onClose)
+        }
+        Box {
+            PagePicture(url, preview, Modifier.fillMaxWidth().aspectRatio(1f))
+            Box(Modifier.align(Alignment.BottomEnd).size(48.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(36.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape))
+                CompositionLocalProvider(LocalContentColor provides Color.White) {
+                    IconAction(R.drawable.ic_group, stringResource(R.string.move_to_group), onGroup)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun groupName(group: TabGroup) = group.name.ifBlank { stringResource(R.string.unnamed_group) }
 
@@ -244,7 +300,6 @@ private fun GroupHeader(
     val stateText = stringResource(if (open) R.string.expanded else R.string.collapsed)
     Row(
         modifier
-            .padding(horizontal = 8.dp, vertical = 6.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
