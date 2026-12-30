@@ -148,6 +148,28 @@
     <string name="wallpaper_night">Night</string>
     <string name="wallpaper_none">None</string>
 
+    <string name="find_in_page">Find in page</string>
+    <string name="previous_match">Previous match</string>
+    <string name="next_match">Next match</string>
+    <string name="close_find">Close search</string>
+    <string name="desktop_site">Desktop site</string>
+    <string name="phone_site">Phone site</string>
+    <string name="save_pdf">Save as PDF or print</string>
+    <string name="voice_search">Voice search</string>
+    <string name="text_size">Text size on pages</string>
+    <string name="text_size_example">This is how text on pages will look.</string>
+    <string name="percent">%d%%</string>
+    <string name="dark_pages">Dark pages</string>
+    <string name="dark_pages_text">Darkens bright pages while your phone is in dark mode. Some may look odd.</string>
+    <string name="lock_private">Lock private tabs</string>
+    <string name="lock_private_text">Asks for your fingerprint or screen lock after you leave Cactus</string>
+    <string name="no_screen_lock">Set a screen lock in the settings of your phone first</string>
+    <string name="unlock_private">Unlock private tabs</string>
+    <string name="private_locked">Your private tabs are locked</string>
+    <string name="unlock">Unlock</string>
+    <string name="show_normal_tabs">Show normal tabs</string>
+    <string name="close_private_tabs">Close private tabs</string>
+
     <string name="check_updates">Check for updates</string>
     <string name="install_update">Install version %s</string>
     <string name="update_available">Cactus %s is available</string>

@@ -9,6 +9,16 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
+    <!-- For the lock of the private tabs -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+    <!-- To find out whether there is an app for voice search -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <!-- Plain http stays allowed, because a browser has to open sites that only offer that -->
     <application
         android:name=".CactusApp"

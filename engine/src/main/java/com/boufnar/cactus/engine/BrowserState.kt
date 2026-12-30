@@ -39,7 +39,9 @@ data class TabInfo(
     val generation: Int = 0,
     /** Has its own cookies, and is never written to the history or the saved tabs. */
     val isPrivate: Boolean = false,
-    val groupId: Long? = null
+    val groupId: Long? = null,
+    /** Asks sites for the version they show on computers. */
+    val desktop: Boolean = false
 ) {
     val isSecure: Boolean get() = committed && error == null && url.startsWith("https://", ignoreCase = true)
 }
@@ -65,6 +67,12 @@ sealed interface Prompt {
         internal val answer: (Array<Uri>?) -> Unit
     ) : Prompt
 }
+
+/** Where the search in a page is: match number [current] of [count], or zeros. */
+data class FindResult(val current: Int = 0, val count: Int = 0)
+
+/** How pages are shown. [textSize] is in percent. */
+data class PageLook(val textSize: Int = 100, val dark: Boolean = false)
 
 /** A video that fills the screen. */
 class FullscreenView(val view: View, internal val callback: WebChromeClient.CustomViewCallback)

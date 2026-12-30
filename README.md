@@ -20,6 +20,10 @@ It has:
 - **Import and export of bookmarks**: reads the HTML file of other browsers and the ZIP file of Google Takeout
 - **Private tabs** with their own cookies, which are deleted when the last one is closed
 - **Tab groups** with a name and a color
+- **Lock for private tabs** with the fingerprint or screen lock of the phone (Android 10 and later)
+- **Find in page**, **desktop site** and **save as PDF** in the menu
+- **Text size** and **dark pages**, for reading at night
+- **Voice search** through the speech app of the phone
 - **Home page** with a search box, your own shortcuts with the logos of the sites and a choice of wallpapers
 - **Undo** when you close a tab by accident, and buttons to copy, paste and share addresses
 - **Choice of search engine:** DuckDuckGo, Google, Bing, Brave Search or Ecosia

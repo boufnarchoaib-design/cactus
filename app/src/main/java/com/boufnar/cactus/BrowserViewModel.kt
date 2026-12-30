@@ -27,6 +27,7 @@ import com.boufnar.cactus.engine.DownloadItem
 import com.boufnar.cactus.engine.DownloadRequest
 import com.boufnar.cactus.engine.EngineListener
 import com.boufnar.cactus.engine.FilterRequest
+import com.boufnar.cactus.engine.PageLook
 import com.boufnar.cactus.engine.PopupRequest
 import com.boufnar.cactus.engine.RequestFilter
 import com.boufnar.cactus.engine.SavedTab
@@ -44,6 +45,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -94,6 +96,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     val glass: StateFlow<Boolean> = app.settings.glass.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val blocking: StateFlow<BlockingSettings> =
         app.settings.blocking.stateIn(viewModelScope, SharingStarted.Eagerly, BlockingSettings())
+    val textSize: StateFlow<Int> = app.settings.textSize.stateIn(viewModelScope, SharingStarted.Eagerly, 100)
+    val darkPages: StateFlow<Boolean> = app.settings.darkPages.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val lockPrivate: StateFlow<Boolean> = app.settings.lockPrivate.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    private val _privateLocked = MutableStateFlow(false)
+    /** True after Cactus was left with private tabs open, until the user unlocks them. */
+    val privateLocked: StateFlow<Boolean> = _privateLocked.asStateFlow()
     /** When the filter lists were made, or 0 while they load. */
     val filterDate: StateFlow<Long> = app.adBlocker.listDate
     private val _updatingFilters = MutableStateFlow(false)
@@ -112,6 +120,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             saveTabsOnChange()
         }
         viewModelScope.launch { filterDate.collect { if (it > 0) engine.hideAds() } }
+        viewModelScope.launch { combine(app.settings.textSize, app.settings.darkPages, ::PageLook).collect(engine::setLook) }
+        viewModelScope.launch {
+            // Without private tabs there is nothing to lock
+            engine.state.collect { state -> if (state.tabs.none { it.isPrivate }) _privateLocked.value = false }
+        }
     }
 
     /** Small pictures of the open tabs, by tab. They are never saved. */
@@ -139,14 +152,40 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         return tabs to groups.map { GroupRow(it.id, it.name, it.color) }
     }
 
+    fun setTextSize(percent: Int) {
+        app.scope.launch { app.settings.setTextSize(percent) }
+    }
+
+    fun setDarkPages(on: Boolean) {
+        app.scope.launch { app.settings.setDarkPages(on) }
+    }
+
+    fun setLockPrivate(on: Boolean) {
+        app.scope.launch { app.settings.setLockPrivate(on) }
+    }
+
+    fun unlockPrivate() {
+        _privateLocked.value = false
+    }
+
+    /** Goes to the normal tab that was opened last, or to a new one. */
+    fun showNormalTab() {
+        val tab = engine.state.value.tabs.lastOrNull { !it.isPrivate }
+        if (tab != null) engine.select(tab.id) else engine.newTab(isPrivate = false)
+    }
+
     fun onStart() {
         engine.onStart()
         app.adBlocker.updateIfOld()
         viewModelScope.launch { checkForUpdateDaily() }
     }
 
-    fun onStop() {
+    fun onStop(rotating: Boolean) {
         engine.onStop()
+        if (!rotating && lockPrivate.value && engine.state.value.tabs.any { it.isPrivate }) {
+            engine.exitFullscreen()
+            _privateLocked.value = true
+        }
         if (!restored.isCompleted) return
         val (tabs, groups) = rowsOf(engine.state.value)
         app.scope.launch { tabDao.replaceAll(tabs, groups) }

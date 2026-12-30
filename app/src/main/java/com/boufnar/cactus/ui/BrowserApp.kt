@@ -1,6 +1,8 @@
 package com.boufnar.cactus.ui
 
+import android.app.Activity
 import android.graphics.Bitmap
+import android.print.PrintManager
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
@@ -148,6 +150,11 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     var showPrivateTabs by rememberSaveable { mutableStateOf(false) }
     // Keeps private pages out of screenshots and of the pictures in Android's list of recent apps
     val secret = isPrivate || screen == Screen.TABS && showPrivateTabs
+    val privateLocked by viewModel.privateLocked.collectAsStateWithLifecycle()
+    val locked = privateLocked && secret
+    var finding by remember(tab?.id, tab?.url) { mutableStateOf(false) }
+    val found by engine.found.collectAsStateWithLifecycle()
+    LaunchedEffect(finding) { if (!finding) engine.stopFind() }
     LaunchedEffect(secret) {
         if (secret) activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -219,12 +226,13 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         }
     }
     BackHandler(enabled = screen == Screen.BROWSER && (canGoBack || canGoHome)) { goBack() }
+    BackHandler(enabled = finding && screen == Screen.BROWSER) { finding = false }
     BackHandler(enabled = showMenu) { showMenu = false }
     BackHandler(enabled = screen != Screen.BROWSER) { close() }
 
     // Pages that scroll run on behind the glass. Others end above it, so it can't cover their buttons.
     var runsBehind by remember(tab?.id) { mutableStateOf(false) }
-    LaunchedEffect(tab?.id, tab?.url) { scroll.show() }
+    LaunchedEffect(tab?.id, tab?.url, tab?.desktop) { scroll.show() }
     val onPage = screen == Screen.BROWSER && tab?.isStartPage == false
     val navSpace = inset + BAR_GAP + NAV_HEIGHT
     val pageSpace = navSpace + BAR_GAP + ADDRESS_HEIGHT
@@ -245,7 +253,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val behind = runsBehind && tab?.error == null && tab?.isStartPage == false
     val typing by remember(density) { derivedStateOf { ime.getBottom(density) > 0 } }
     LaunchedEffect(typing, tab?.id) {
-        if (!typing || screen != Screen.BROWSER) return@LaunchedEffect
+        if (!typing || finding || screen != Screen.BROWSER) return@LaunchedEffect
         // The page only has its smaller size when the keyboard has stopped moving
         delay(400)
         engine.revealFocus()
@@ -253,6 +261,31 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val hideToolbar = screen !in withNavBar || screen == Screen.BROWSER &&
         (typing || behind && scroll.hidden && !showMenu && !touchExploration)
     val toolbarShift by animateFloatAsState(if (hideToolbar) 1f else 0f, Springs.calm(), label = "toolbar")
+
+    val voiceSearch = rememberVoiceSearch {
+        viewModel.openTyped(it)
+        screen = Screen.BROWSER
+        cameFrom = Screen.BROWSER
+    }
+
+    if (locked) {
+        LockScreen(
+            onUnlocked = viewModel::unlockPrivate,
+            onNormalTabs = {
+                showMenu = false
+                showPrivateTabs = false
+                viewModel.showNormalTab()
+                screen = Screen.BROWSER
+            },
+            onClosePrivate = {
+                showMenu = false
+                showPrivateTabs = false
+                screen = Screen.BROWSER
+                engine.closeAll(isPrivate = true)
+            }
+        )
+        return
+    }
 
     // A tab slides in from the side it has in the list
     val arrival = remember { Animatable(0f) }
@@ -314,7 +347,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                                 // The search is the box below
                                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.End) { TopActions(tabCount, ::open) }
                                 HomeTitle()
-                                SearchBox({ open(Screen.ADDRESS) }, 64.dp)
+                                SearchBox({ open(Screen.ADDRESS) }, 64.dp, voiceSearch)
                                 if (welcomed == false) WelcomeCard(viewModel::closeWelcome)
                                 HomeTools(
                                     onPrivateTab = if (engine.canBePrivate) ({ engine.newTab(isPrivate = true) }) else null,
@@ -343,6 +376,8 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     url = tab?.url.orEmpty(),
                     isPrivate = isPrivate,
                     suggest = viewModel::suggestions,
+                    // What is said goes to the speech app, so it isn't private
+                    onVoice = voiceSearch.takeUnless { isPrivate },
                     onCopied = { viewModel.showMessage(R.string.link_copied) },
                     onGo = {
                         viewModel.openTyped(it)
@@ -419,9 +454,34 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                         showMenu = false
                         viewModel.addShortcut(tab)
                     },
+                    onFind = {
+                        showMenu = false
+                        finding = true
+                    },
+                    onDesktop = {
+                        showMenu = false
+                        engine.setDesktop(!tab.desktop)
+                    },
+                    onPrint = {
+                        showMenu = false
+                        activity?.let { printPage(it, engine, tab) }
+                    },
                     onOpen = ::open
                 )
             }
+            if (finding && onPage) FindBar(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 14.dp, vertical = BAR_GAP)
+                    .widthIn(max = 560.dp)
+                    .glass(backdrop, glassLevel, glassColor, ADDRESS_HEIGHT / 2),
+                isPrivate = isPrivate,
+                found = found,
+                onFind = engine::find,
+                onNext = engine::findNext,
+                onClose = { finding = false }
+            )
             if (toolbarShift < 0.99f) Column(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -486,6 +546,14 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         )
     }
     Prompts(viewModel)
+}
+
+/** Opens Android's print screen, which can also save the page as a PDF. */
+private fun printPage(activity: Activity, engine: BrowserEngine, tab: TabInfo) {
+    // Android keeps the names of print jobs for a while
+    val name = if (tab.isPrivate) activity.getString(R.string.app_name) else tab.title.ifBlank { displayHost(tab.url) }
+    val adapter = engine.printAdapter(name) ?: return
+    activity.getSystemService(PrintManager::class.java)?.print(name, adapter, null)
 }
 
 /** Copies the top of the window, where no bar covers the page. */

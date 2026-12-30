@@ -23,6 +23,11 @@ import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebIconDatabase
+import android.webkit.WebSettings
+import android.print.PrintDocumentAdapter
+import androidx.webkit.ScriptHandler
+import androidx.webkit.UserAgentMetadata
+import androidx.webkit.WebSettingsCompat
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -66,6 +71,13 @@ class BrowserEngine(
     private val _fullscreen = MutableStateFlow<FullscreenView?>(null)
     val fullscreen: StateFlow<FullscreenView?> = _fullscreen.asStateFlow()
 
+    private val _found = MutableStateFlow(FindResult())
+    val found: StateFlow<FindResult> = _found.asStateFlow()
+
+    /** False when this WebView can't darken pages. */
+    val canDarken by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING) }
+    private var look = PageLook()
+
     // WebViews outlive the activity when the screen rotates, so the activity behind them is swapped
     private val context = MutableContextWrapper(app)
     private val files = TabStateFiles(File(app.noBackupFilesDir, "tabs"))
@@ -81,6 +93,9 @@ class BrowserEngine(
     /** A WebView that tells how tall its page is. */
     private class PageView(context: Context, private val isPrivate: Boolean) : WebView(context) {
         val pageHeight: Int get() = computeVerticalScrollRange()
+        /** Follows the font size of the phone. */
+        val normalTextZoom = settings.textZoom
+        var desktopScript: ScriptHandler? = null
 
         override fun onCreateInputConnection(info: EditorInfo): InputConnection? {
             val connection = super.onCreateInputConnection(info)
@@ -219,7 +234,7 @@ class BrowserEngine(
         val private = isPrivate ?: (opener?.isPrivate == true)
         check(!private || canBePrivate) { "This WebView has no private tabs" }
         val groupId = group?.id ?: opener?.groupId?.takeIf { opener.isPrivate == private }
-        val tab = TabInfo(id = nextId++, parentId = parentId, isPrivate = private, groupId = groupId)
+        val tab = TabInfo(id = nextId++, parentId = parentId, isPrivate = private, groupId = groupId, desktop = opener?.desktop == true)
         _state.update { state ->
             val parent = state.tabs.indexOfFirst { it.id == parentId }
             val index = if (parent < 0) state.tabs.size else parent + 1
@@ -537,6 +552,66 @@ class BrowserEngine(
     }
 
     @SuppressLint("SetJavaScriptEnabled")
+    // Look of pages
+
+    fun setLook(new: PageLook) {
+        look = new
+        pages.values.forEach { applyLook(it.view) }
+    }
+
+    @SuppressLint("RequiresFeature")
+    private fun applyLook(view: PageView) {
+        view.settings.textZoom = view.normalTextZoom * look.textSize / 100
+        if (canDarken) WebSettingsCompat.setAlgorithmicDarkeningAllowed(view.settings, look.dark)
+    }
+
+    /** Shows the current tab as on a computer, or as on a phone again. */
+    fun setDesktop(on: Boolean) {
+        val id = _state.value.currentId
+        change(id) { it.copy(desktop = on) }
+        val view = pages[id]?.view ?: return
+        setDesktop(view, on)
+        // Reloading would keep the old zoom
+        val url = view.url
+        if (url == null) view.reload() else view.loadUrl(url)
+    }
+
+    @SuppressLint("RequiresFeature")
+    private fun setDesktop(view: PageView, on: Boolean) {
+        val normal = WebSettings.getDefaultUserAgent(app)
+        view.settings.userAgentString = if (on) desktopUserAgent(normal) else null
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+            // Newer sites read these fields instead of the text above
+            val metadata = WebSettingsCompat.getUserAgentMetadata(view.settings)
+            WebSettingsCompat.setUserAgentMetadata(
+                view.settings,
+                UserAgentMetadata.Builder(metadata).setMobile(!on).setPlatform(if (on) "Linux" else "Android").build()
+            )
+        }
+        view.desktopScript?.remove()
+        view.desktopScript = if (on && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(view, DESKTOP_WIDTH, setOf("*"))
+        } else null
+    }
+
+    // Search in the page
+
+    fun find(text: String) {
+        if (text.isEmpty()) stopFind() else currentPage()?.view?.findAllAsync(text)
+    }
+
+    fun findNext(forward: Boolean) {
+        currentPage()?.view?.findNext(forward)
+    }
+
+    fun stopFind() {
+        pages.values.forEach { it.view.clearMatches() }
+        _found.value = FindResult()
+    }
+
+    /** For Android's print screen, which can also save a PDF. */
+    fun printAdapter(name: String): PrintDocumentAdapter? = currentPage()?.view?.createPrintDocumentAdapter(name)
+
     private fun createPage(id: Long): Page {
         val isPrivate = tab(id)?.isPrivate == true
         val view = PageView(context, isPrivate)
@@ -557,6 +632,11 @@ class BrowserEngine(
             allowContentAccess = false
             // Lets links open new tabs. Pop-ups without a tap stay blocked.
             setSupportMultipleWindows(true)
+        }
+        applyLook(view)
+        if (tab(id)?.desktop == true) setDesktop(view, true)
+        view.setFindListener { current, count, done ->
+            if (done && id == _state.value.currentId) _found.value = if (count == 0) FindResult() else FindResult(current + 1, count)
         }
         view.webViewClient = Client(id, page)
         view.webChromeClient = Chrome(id)

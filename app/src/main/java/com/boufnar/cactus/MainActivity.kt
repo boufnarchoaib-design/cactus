@@ -44,7 +44,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        viewModel.onStop()
+        viewModel.onStop(rotating = isChangingConfigurations)
         super.onStop()
     }
 

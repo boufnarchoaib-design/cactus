@@ -56,7 +56,7 @@ import kotlinx.coroutines.launch
 /** In a private tab, asks the keyboard not to learn from what is typed in [content]. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun PrivateKeyboard(isPrivate: Boolean, content: @Composable () -> Unit) {
+internal fun PrivateKeyboard(isPrivate: Boolean, content: @Composable () -> Unit) {
     InterceptPlatformTextInput({ request, next ->
         next.startInputMethod(object : PlatformTextInputMethodRequest {
             override fun createInputConnection(outAttributes: EditorInfo): InputConnection {
@@ -74,6 +74,8 @@ fun AddressEditor(
     url: String,
     isPrivate: Boolean,
     suggest: suspend (String) -> List<Suggestion>,
+    /** Null when voice search isn't possible. */
+    onVoice: (() -> Unit)?,
     onCopied: () -> Unit,
     onGo: (String) -> Unit,
     onClose: () -> Unit
@@ -107,6 +109,7 @@ fun AddressEditor(
                 placeholder = { Text(stringResource(R.string.address_hint)) },
                 trailingIcon = {
                     if (field.text.isNotEmpty()) IconAction(R.drawable.ic_close, stringResource(R.string.clear), { field = TextFieldValue() })
+                    else if (onVoice != null) IconAction(R.drawable.ic_mic, stringResource(R.string.voice_search), onVoice)
                 },
                 textStyle = MaterialTheme.typography.bodyLarge,
                 shape = CircleShape,

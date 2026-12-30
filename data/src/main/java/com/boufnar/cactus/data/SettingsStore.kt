@@ -5,6 +5,7 @@ import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -36,6 +37,9 @@ class SettingsStore(private val context: Context) {
     private val updateCheckKey = longPreferencesKey("update_check")
     private val shortcutsKey = stringPreferencesKey("shortcuts")
     private val wallpaperKey = stringPreferencesKey("wallpaper")
+    private val textSizeKey = intPreferencesKey("text_size")
+    private val darkPagesKey = booleanPreferencesKey("dark_pages")
+    private val lockPrivateKey = booleanPreferencesKey("lock_private")
     private val blockingKey = booleanPreferencesKey("blocking")
     private val allowedSitesKey = stringSetPreferencesKey("allowed_sites")
 
@@ -70,6 +74,26 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setWallpaper(wallpaper: Wallpaper) {
         context.settings.edit { it[wallpaperKey] = wallpaper.name }
+    }
+
+    /** Size of the text on pages, in percent. */
+    val textSize: Flow<Int> = context.settings.data.map { it[textSizeKey] ?: 100 }
+
+    suspend fun setTextSize(percent: Int) {
+        context.settings.edit { it[textSizeKey] = percent }
+    }
+
+    val darkPages: Flow<Boolean> = context.settings.data.map { it[darkPagesKey] ?: false }
+
+    suspend fun setDarkPages(on: Boolean) {
+        context.settings.edit { it[darkPagesKey] = on }
+    }
+
+    /** Whether private tabs ask for the screen lock after Cactus was left. */
+    val lockPrivate: Flow<Boolean> = context.settings.data.map { it[lockPrivateKey] ?: false }
+
+    suspend fun setLockPrivate(on: Boolean) {
+        context.settings.edit { it[lockPrivateKey] = on }
     }
 
     /** When Cactus last looked for a new version of itself, or 0. */

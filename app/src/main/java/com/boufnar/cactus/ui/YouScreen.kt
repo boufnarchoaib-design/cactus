@@ -134,7 +134,7 @@ private fun Tile(@DrawableRes icon: Int, text: String, modifier: Modifier, onCli
 
 /** A wide search box that opens the address editor. */
 @Composable
-fun SearchBox(onClick: () -> Unit, height: Dp = 52.dp) {
+fun SearchBox(onClick: () -> Unit, height: Dp = 52.dp, onVoice: (() -> Unit)? = null) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -143,14 +143,15 @@ fun SearchBox(onClick: () -> Unit, height: Dp = 52.dp) {
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(role = Role.Button, onClick = onClick)
             .height(height)
-            .padding(horizontal = 18.dp),
+            .padding(start = 18.dp, end = if (onVoice == null) 18.dp else 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(painterResource(R.drawable.ic_search), null, Modifier.size(22.dp))
         Text(
-            stringResource(R.string.address_hint), color = MaterialTheme.colorScheme.onSurfaceVariant,
+            stringResource(R.string.address_hint), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyLarge
         )
+        if (onVoice != null) IconAction(R.drawable.ic_mic, stringResource(R.string.voice_search), onVoice)
     }
 }

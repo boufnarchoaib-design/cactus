@@ -1,10 +1,10 @@
 package com.boufnar.cactus.ui
 
+import android.os.Build
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,7 +56,13 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.boufnar.cactus.BrowserViewModel
+import com.boufnar.cactus.PrivateLock
 import com.boufnar.cactus.R
+import kotlin.math.roundToInt
+import androidx.activity.compose.LocalActivity
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.unit.sp
 import com.boufnar.cactus.data.SearchEngine
 import com.boufnar.cactus.data.Wallpaper
 import com.boufnar.cactus.update.UpdateState
@@ -68,6 +74,11 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: ()
     val selected by viewModel.searchEngine.collectAsStateWithLifecycle()
     val glass by viewModel.glass.collectAsStateWithLifecycle()
     val wallpaper by viewModel.wallpaper.collectAsStateWithLifecycle()
+    val textSize by viewModel.textSize.collectAsStateWithLifecycle()
+    val darkPages by viewModel.darkPages.collectAsStateWithLifecycle()
+    val lockPrivate by viewModel.lockPrivate.collectAsStateWithLifecycle()
+    val activity = LocalActivity.current
+    var chooseTextSize by remember { mutableStateOf(false) }
     var chooseWallpaper by remember { mutableStateOf(false) }
     var chooseEngine by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
@@ -94,11 +105,28 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: ()
                     Modifier.clickable { chooseWallpaper = true }
                 )
                 SettingsItem(
+                    R.drawable.ic_text_size, stringResource(R.string.text_size), stringResource(R.string.percent, textSize),
+                    Modifier.clickable { chooseTextSize = true }
+                )
+                if (viewModel.engine.canDarken) SettingsItem(
+                    R.drawable.ic_moon, stringResource(R.string.dark_pages), stringResource(R.string.dark_pages_text),
+                    Modifier.toggleable(darkPages, role = Role.Switch, onValueChange = viewModel::setDarkPages)
+                ) { Switch(darkPages, onCheckedChange = null) }
+                SettingsItem(
                     R.drawable.ic_glass, stringResource(R.string.glass), stringResource(R.string.glass_text),
                     Modifier.toggleable(glass, role = Role.Switch, onValueChange = viewModel::setGlass)
                 ) { Switch(glass, onCheckedChange = null) }
             }
             SettingsGroup(R.string.privacy) {
+                if (PrivateLock.supported && viewModel.engine.canBePrivate) SettingsItem(
+                    R.drawable.ic_lock, stringResource(R.string.lock_private), stringResource(R.string.lock_private_text),
+                    Modifier.toggleable(lockPrivate, role = Role.Switch) { on ->
+                        if (activity == null) return@toggleable
+                        // Asked for both ways: to see that it works, and so nobody else can switch it off
+                        if (PrivateLock.hasScreenLock(activity)) PrivateLock.ask(activity) { viewModel.setLockPrivate(on) }
+                        else viewModel.showMessage(R.string.no_screen_lock)
+                    }
+                ) { Switch(lockPrivate, onCheckedChange = null) }
                 SettingsItem(
                     R.drawable.ic_delete, stringResource(R.string.clear_data), stringResource(R.string.clear_data_text),
                     Modifier.clickable { confirmClear = true }
@@ -159,6 +187,31 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: ()
                 }
             },
             confirmButton = { TextButton({ chooseEngine = false }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
+
+    if (chooseTextSize) {
+        var size by remember { mutableIntStateOf(textSize) }
+        AlertDialog(
+            onDismissRequest = { chooseTextSize = false },
+            title = { Text(stringResource(R.string.text_size)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.text_size_example), fontSize = 16.sp * (size / 100f), lineHeight = 22.sp * (size / 100f))
+                    Slider(
+                        size.toFloat(), { size = (it / 10).roundToInt() * 10 }, Modifier.padding(top = 16.dp),
+                        valueRange = 50f..200f, steps = 14
+                    )
+                    Text(stringResource(R.string.percent, size), Modifier.align(Alignment.CenterHorizontally))
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    chooseTextSize = false
+                    viewModel.setTextSize(size)
+                }) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = { TextButton({ chooseTextSize = false }) { Text(stringResource(R.string.cancel)) } }
         )
     }
 
