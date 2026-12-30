@@ -193,6 +193,14 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         cameFrom = Screen.BROWSER
     }
 
+    LaunchedEffect(Unit) {
+        viewModel.linksOpened.collect {
+            showMenu = false
+            screen = Screen.BROWSER
+            cameFrom = Screen.BROWSER
+        }
+    }
+
     fun openPage(url: String) {
         engine.load(url)
         screen = Screen.BROWSER

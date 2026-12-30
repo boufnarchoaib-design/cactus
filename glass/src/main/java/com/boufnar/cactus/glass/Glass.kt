@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.luminance
@@ -82,7 +83,12 @@ class Backdrop internal constructor(internal val layer: GraphicsLayer) {
 @Composable
 fun rememberBackdrop(): Backdrop {
     val layer = rememberGraphicsLayer()
-    return remember(layer) { Backdrop(layer) }
+    return remember(layer) {
+        // Keeps the content as one picture. Otherwise each pane of glass draws the WebView again, cut to its own
+        // size, and WebView then only prepares the part of the page near the glass and leaves the rest blank.
+        layer.compositingStrategy = CompositingStrategy.Offscreen
+        Backdrop(layer)
+    }
 }
 
 /** Marks what the glass shows. The glass itself must not be inside. */

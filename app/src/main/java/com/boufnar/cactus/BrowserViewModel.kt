@@ -153,6 +153,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private val outsideTabs = mutableSetOf<Long>()
+    private val outsideLinks = Channel<Unit>(Channel.CONFLATED)
+    /** Tells when a link from another app was opened, so its page has to come to the front. */
+    val linksOpened = outsideLinks.receiveAsFlow()
 
     /** Tabs with a link from another app. Back returns to that app instead of the home page. */
     fun isFromOutside(tabId: Long) = tabId in outsideTabs
@@ -164,6 +167,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             restored.await()
             openInNewTab(url)
             outsideTabs += engine.state.value.currentId
+            outsideLinks.trySend(Unit)
         }
     }
 
