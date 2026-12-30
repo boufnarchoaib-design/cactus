@@ -46,6 +46,9 @@ class SettingsStore(private val context: Context) {
     private val lockPrivateKey = booleanPreferencesKey("lock_private")
     private val blockingKey = booleanPreferencesKey("blocking")
     private val allowedSitesKey = stringSetPreferencesKey("allowed_sites")
+    private val appearanceKey = stringPreferencesKey("appearance")
+    private val accentKey = intPreferencesKey("accent")
+    private val siteChoicesKey = stringSetPreferencesKey("site_choices")
 
     val searchEngine: Flow<SearchEngine> = context.settings.data.map { saved ->
         SearchEngine.entries.find { it.name == saved[searchEngineKey] } ?: SearchEngine.DUCKDUCKGO
@@ -98,6 +101,33 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setDarkPages(on: Boolean) {
         context.settings.edit { it[darkPagesKey] = on }
+    }
+
+    val appearance: Flow<Appearance> = context.settings.data.map { saved ->
+        Appearance.entries.find { it.name == saved[appearanceKey] } ?: Appearance.SYSTEM
+    }
+
+    suspend fun setAppearance(appearance: Appearance) {
+        context.settings.edit { it[appearanceKey] = appearance.name }
+    }
+
+    /** The color of the app, or null for its own green. */
+    val accent: Flow<Int?> = context.settings.data.map { it[accentKey] }
+
+    suspend fun setAccent(color: Int?) {
+        context.settings.edit { if (color == null) it.remove(accentKey) else it[accentKey] = color }
+    }
+
+    /** Which sites may use the camera, the microphone or the location. */
+    val siteChoices: Flow<List<SiteChoice>> = context.settings.data.map { saved ->
+        saved[siteChoicesKey].orEmpty().mapNotNull(SiteChoice::fromText)
+    }
+
+    suspend fun changeSiteChoices(change: (List<SiteChoice>) -> List<SiteChoice>) {
+        context.settings.edit { saved ->
+            val old = saved[siteChoicesKey].orEmpty().mapNotNull(SiteChoice::fromText)
+            saved[siteChoicesKey] = change(old).map { it.toText() }.toSet()
+        }
     }
 
     /** Whether private tabs ask for the screen lock after Cactus was left. */

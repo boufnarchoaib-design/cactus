@@ -2,21 +2,26 @@ package com.boufnar.cactus
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.provider.Settings
 import android.webkit.WebSettings
 import androidx.annotation.StringRes
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.boufnar.cactus.adblock.AdBlocker
+import com.boufnar.cactus.data.Appearance
 import com.boufnar.cactus.data.BlockingSettings
 import com.boufnar.cactus.data.Bookmark
 import com.boufnar.cactus.data.GroupRow
 import com.boufnar.cactus.data.HistoryEntry
 import com.boufnar.cactus.data.SearchEngine
 import com.boufnar.cactus.data.Shortcut
+import com.boufnar.cactus.data.SiteChoice
 import com.boufnar.cactus.data.Suggestion
 import com.boufnar.cactus.data.TabRow
 import com.boufnar.cactus.data.Wallpaper
@@ -31,7 +36,9 @@ import com.boufnar.cactus.engine.FilterRequest
 import com.boufnar.cactus.engine.PageLook
 import com.boufnar.cactus.engine.PopupRequest
 import com.boufnar.cactus.engine.RequestFilter
+import com.boufnar.cactus.engine.PageContent
 import com.boufnar.cactus.engine.SavedTab
+import com.boufnar.cactus.engine.SitePermission
 import com.boufnar.cactus.engine.TabGroup
 import com.boufnar.cactus.engine.TabInfo
 import com.boufnar.cactus.update.Release
@@ -39,7 +46,9 @@ import com.boufnar.cactus.update.UpdateState
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,6 +62,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -63,6 +74,9 @@ class UserMessage(
     @param:StringRes val button: Int? = null,
     val onButton: () -> Unit = {}
 )
+
+/** All downloads that run now, as one. [part] goes from 0 to 1, and is null when no size is known. */
+data class DownloadProgress(val status: DownloadItem.Status, val part: Float?)
 
 /** How the page at [url] looked when its tab was left. */
 class TabPreview(val url: String, val image: ImageBitmap)
@@ -291,7 +305,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         app.scope.launch { history.setTitle(url, title) }
     }
 
-    val icons: SiteIcons = app.icons
+    // Needed before the properties down here are set
+    val icons: SiteIcons get() = app.icons
 
     override fun onIcon(url: String, icon: Bitmap) = icons.add(url, icon)
 
@@ -401,11 +416,61 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     // Downloads
 
+    /** Downloads that were started, until the screen has shown how they ended. */
+    private val watched = MutableStateFlow<Set<Long>>(emptySet())
+    /** How much of the files that pages made is saved, from 0 to 1. */
+    private val saving = MutableStateFlow<Map<DownloadRequest, Float>>(emptyMap())
+
     fun startDownload(request: DownloadRequest) {
+        val content = request.content
         app.scope.launch {
-            val started = app.downloads.start(request)
-            showMessage(if (started) R.string.download_started else R.string.download_refused, request.fileName)
+            val id = if (content == null) app.downloads.start(request) else savePageFile(request, content)
+            if (id != null) watched.update { it + id }
+            else showMessage(if (content == null) R.string.download_refused else R.string.page_file_failed)
+            saving.update { it - request }
         }
+    }
+
+    private suspend fun savePageFile(request: DownloadRequest, content: PageContent): Long? {
+        saving.update { it + (request to 0f) }
+        return app.downloads.save(request, content) { done ->
+            saving.update { it + (request to if (request.size > 0) done.toFloat() / request.size else 1f) }
+        }
+    }
+
+    /** Null when nothing is downloading. The download manager doesn't announce progress, so this asks for it. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val downloadProgress: Flow<DownloadProgress?> = combine(watched, saving, ::Pair).transformLatest { (ids, files) ->
+        if (ids.isEmpty()) {
+            emit(if (files.isEmpty()) null else DownloadProgress(DownloadItem.Status.RUNNING, files.values.average().toFloat()))
+            return@transformLatest
+        }
+        // Small files would be done before the animation has started
+        if (files.isEmpty()) {
+            emit(DownloadProgress(DownloadItem.Status.RUNNING, null))
+            delay(900)
+        }
+        while (true) {
+            val items = downloads().filter { it.id in ids }
+            val open = items.filter { it.status == DownloadItem.Status.RUNNING || it.status == DownloadItem.Status.WAITING }
+            if (open.isEmpty() && files.isEmpty()) {
+                if (items.isNotEmpty()) {
+                    val failed = items.any { it.status == DownloadItem.Status.FAILED }
+                    emit(DownloadProgress(if (failed) DownloadItem.Status.FAILED else DownloadItem.Status.DONE, 1f))
+                    delay(2_800)
+                }
+                watched.update { it - ids }
+                return@transformLatest
+            }
+            val parts = files.values + open.filter { it.total > 0 }.map { it.received.toFloat() / it.total }
+            emit(DownloadProgress(DownloadItem.Status.RUNNING, if (parts.isEmpty()) null else parts.average().toFloat()))
+            delay(400)
+        }
+    }
+
+    /** The list of downloads shows everything itself. */
+    fun stopWatchingDownloads() {
+        watched.value = emptySet()
     }
 
     suspend fun downloads(): List<DownloadItem> = app.downloads.list()
@@ -421,6 +486,33 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     override fun onPopupBlocked(url: String, opener: TabInfo) {
         messageQueue.trySend(UserMessage(R.string.popup_blocked, AdBlocker.siteOf(url), R.string.open) {
             engine.newTab(url, parentId = opener.id, isPrivate = opener.isPrivate)
+        })
+    }
+
+    // Permissions of sites
+
+    /** Null until the setting was read. */
+    val siteChoices: StateFlow<List<SiteChoice>?> =
+        app.settings.siteChoices.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun saveSiteChoice(site: String, permissions: Set<SitePermission>, allowed: Boolean) {
+        val new = permissions.map { SiteChoice(site, it.name, allowed) }
+        app.scope.launch {
+            app.settings.changeSiteChoices { old -> old.filterNot { o -> new.any { it.site == o.site && it.permission == o.permission } } + new }
+        }
+    }
+
+    fun forgetSiteChoice(choice: SiteChoice) {
+        app.scope.launch { app.settings.changeSiteChoices { it - choice } }
+    }
+
+    /** The user allowed the site, but Android doesn't allow Cactus. */
+    fun tellPhoneRefused() {
+        messageQueue.trySend(UserMessage(R.string.phone_refused, button = R.string.settings) {
+            app.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${app.packageName}".toUri())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
         })
     }
 
@@ -489,6 +581,19 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun setSearchEngine(engine: SearchEngine) {
         app.scope.launch { app.settings.setSearchEngine(engine) }
+    }
+
+    /** Null until the setting was read. */
+    val appearance: StateFlow<Appearance?> = app.settings.appearance.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    /** Null for the green of Cactus. */
+    val accent: StateFlow<Int?> = app.settings.accent.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun setAppearance(appearance: Appearance) {
+        app.scope.launch { app.settings.setAppearance(appearance) }
+    }
+
+    fun setAccent(color: Int?) {
+        app.scope.launch { app.settings.setAccent(color) }
     }
 
     /** Null until the setting was read. */

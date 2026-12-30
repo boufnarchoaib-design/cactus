@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
 import android.os.Environment
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -18,7 +20,9 @@ data class DownloadRequest(
     val userAgent: String?,
     val pageUrl: String?,
     /** The cookies of the tab. Private tabs have their own. */
-    val cookies: String?
+    val cookies: String?,
+    /** Set when the page made the file itself, so there is nothing to fetch. */
+    val content: PageContent? = null
 )
 
 data class DownloadItem(
@@ -37,8 +41,8 @@ data class DownloadItem(
 class Downloads(private val context: Context) {
     private val manager = context.getSystemService(DownloadManager::class.java)
 
-    /** False when the download manager is turned off or refuses the file. */
-    suspend fun start(download: DownloadRequest): Boolean = withContext(Dispatchers.IO) {
+    /** Returns the number of the download, or null when the download manager is turned off or refuses the file. */
+    suspend fun start(download: DownloadRequest): Long? = withContext(Dispatchers.IO) {
         try {
             val request = DownloadManager.Request(download.url.toUri())
                 .setTitle(download.fileName)
@@ -52,14 +56,50 @@ class Downloads(private val context: Context) {
                 if (page.host != null) request.addRequestHeader("Referer", "${page.scheme}://${page.encodedAuthority}/")
             }
             manager.enqueue(request)
-            true
         } catch (_: IllegalArgumentException) {
-            false
+            null
         } catch (_: IllegalStateException) {
-            false
+            null
         } catch (_: SecurityException) {
-            false
+            null
         }
+    }
+
+    /** Writes a file that a page made, and adds it to the list. Returns null when that failed. */
+    suspend fun save(download: DownloadRequest, content: PageContent, onProgress: (Long) -> Unit): Long? =
+        withContext(Dispatchers.IO) {
+            var file: File? = null
+            var id: Long? = null
+            try {
+                val target = newFile(download.fileName)
+                file = target
+                target.outputStream().use { content.writeTo(it, onProgress) }
+                @Suppress("DEPRECATION") // The only way to keep these files in one list with the others
+                id = manager.addCompletedDownload(
+                    target.name, target.name, true, download.mimeType?.ifEmpty { null } ?: "application/octet-stream",
+                    target.path, target.length(), true
+                )
+            } catch (_: IOException) {
+            } catch (_: IllegalArgumentException) {
+            } catch (_: IllegalStateException) {
+            } catch (_: SecurityException) {
+            } finally {
+                if (id == null) file?.delete()
+            }
+            id
+        }
+
+    /** An empty file in the Downloads folder. Adds a number when [name] is taken. */
+    private fun newFile(name: String): File {
+        val folder = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        folder.mkdirs()
+        val base = name.substringBeforeLast('.')
+        val ending = name.removePrefix(base)
+        for (number in 0..999) {
+            val file = File(folder, if (number == 0) name else "$base ($number)$ending")
+            if (file.createNewFile()) return file
+        }
+        throw IOException("No free name")
     }
 
     /** Newest first. Android only shows an app its own downloads. */
@@ -93,8 +133,20 @@ class Downloads(private val context: Context) {
 
     /** Stops the download if it is running, and deletes its file. */
     suspend fun delete(id: Long) {
-        withContext(Dispatchers.IO) { manager.remove(id) }
+        withContext(Dispatchers.IO) {
+            val file = fileOf(id)
+            manager.remove(id)
+            // Some phones only forget the download and leave its file
+            file?.delete()
+        }
     }
+
+    private fun fileOf(id: Long): File? =
+        manager.query(DownloadManager.Query().setFilterById(id))?.use { row ->
+            if (!row.moveToFirst()) return null
+            val address = row.getString(row.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))?.toUri()
+            address?.takeIf { it.scheme == "file" }?.path?.let(::File)
+        }
 
     /** False when no app can open the file. */
     fun open(item: DownloadItem, from: Context): Boolean {

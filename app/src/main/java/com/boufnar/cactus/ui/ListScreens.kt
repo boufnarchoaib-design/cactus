@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -206,8 +207,17 @@ fun DownloadsScreen(viewModel: BrowserViewModel, onClose: () -> Unit) {
             items(downloads.orEmpty(), key = { it.id }) { item ->
                 ListItem(
                     headlineContent = { Text(item.name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
-                    supportingContent = { Text(downloadStatus(item)) },
-                    leadingContent = { Icon(painterResource(R.drawable.ic_download), null) },
+                    supportingContent = {
+                        Column {
+                            Text(downloadStatus(item))
+                            if (item.status == DownloadItem.Status.RUNNING) WavyLine(
+                                if (item.total > 0) item.received.toFloat() / item.total else null,
+                                Modifier.fillMaxWidth().padding(top = 6.dp)
+                            )
+                        }
+                    },
+                    // The line already shows how far it is
+                    leadingContent = { DownloadSign(item.status, null, Modifier.size(40.dp), ring = false) },
                     trailingContent = {
                         IconAction(R.drawable.ic_delete, stringResource(R.string.delete), { deleting = item })
                     },
@@ -245,7 +255,7 @@ private fun downloadStatus(item: DownloadItem): String {
     return when (item.status) {
         DownloadItem.Status.WAITING -> stringResource(R.string.download_waiting)
         DownloadItem.Status.FAILED -> stringResource(R.string.download_failed)
-        DownloadItem.Status.DONE -> size(item.received)
+        DownloadItem.Status.DONE -> size(maxOf(item.received, item.total))
         DownloadItem.Status.RUNNING ->
             if (item.total > 0) stringResource(R.string.download_progress, size(item.received), size(item.total))
             else size(item.received)

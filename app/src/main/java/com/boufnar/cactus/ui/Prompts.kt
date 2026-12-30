@@ -19,6 +19,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -42,6 +43,7 @@ fun Prompts(viewModel: BrowserViewModel) {
         is Prompt.Download -> DownloadDialog(viewModel, current)
         is Prompt.OpenApp -> OpenAppDialog(viewModel, current)
         is Prompt.LinkMenu -> LinkDialog(viewModel, current)
+        is Prompt.UsePermission -> key(current) { SitePermissionDialog(viewModel, current) }
         is Prompt.ChooseFiles, null -> Unit
     }
 }
@@ -96,13 +98,14 @@ private fun DownloadDialog(viewModel: BrowserViewModel, prompt: Prompt.Download)
         text = {
             Column {
                 Text(request.fileName)
-                Text(displayHost(request.url))
+                // Files made by the page have no address of their own
+                Text(displayHost(if (request.content == null) request.url else request.pageUrl.orEmpty()))
                 if (request.size > 0) Text(Formatter.formatShortFileSize(context, request.size))
             }
         },
         confirmButton = {
             TextButton({
-                val allowed = Build.VERSION.SDK_INT > Build.VERSION_CODES.P ||
+                val allowed = Build.VERSION.SDK_INT > Build.VERSION_CODES.Q ||
                     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
                 if (allowed) start() else askPermission.launch(permission)
             }) { Text(stringResource(R.string.download)) }

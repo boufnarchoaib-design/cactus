@@ -13,6 +13,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -63,6 +65,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.unit.sp
+import com.boufnar.cactus.data.Appearance
 import com.boufnar.cactus.data.SearchEngine
 import com.boufnar.cactus.data.Wallpaper
 import com.boufnar.cactus.update.UpdateState
@@ -79,6 +82,12 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: ()
     val darkPages by viewModel.darkPages.collectAsStateWithLifecycle()
     val lockPrivate by viewModel.lockPrivate.collectAsStateWithLifecycle()
     val activity = LocalActivity.current
+    val appearance by viewModel.appearance.collectAsStateWithLifecycle()
+    val accent by viewModel.accent.collectAsStateWithLifecycle()
+    val siteChoices by viewModel.siteChoices.collectAsStateWithLifecycle()
+    var chooseAppearance by remember { mutableStateOf(false) }
+    var chooseColor by remember { mutableStateOf(false) }
+    var showSites by remember { mutableStateOf(false) }
     var chooseTextSize by remember { mutableStateOf(false) }
     var chooseWallpaper by remember { mutableStateOf(false) }
     var chooseEngine by remember { mutableStateOf(false) }
@@ -107,6 +116,14 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: ()
             SettingsGroup(R.string.bookmarks) { BookmarkFileItems(viewModel) }
             SettingsGroup(R.string.look) {
                 SettingsItem(
+                    R.drawable.ic_moon, stringResource(R.string.appearance), stringResource((appearance ?: Appearance.SYSTEM).text),
+                    Modifier.clickable { chooseAppearance = true }
+                )
+                SettingsItem(
+                    R.drawable.ic_palette, stringResource(R.string.accent), stringResource(R.string.accent_text),
+                    Modifier.clickable { chooseColor = true }
+                ) { Box(Modifier.size(28.dp).background(accent?.let { Color(it) } ?: DEFAULT_ACCENT, CircleShape)) }
+                SettingsItem(
                     R.drawable.ic_home, stringResource(R.string.wallpaper), stringResource(wallpaper.text),
                     Modifier.clickable { chooseWallpaper = true }
                 )
@@ -115,7 +132,7 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: ()
                     Modifier.clickable { chooseTextSize = true }
                 )
                 if (viewModel.engine.canDarken) SettingsItem(
-                    R.drawable.ic_moon, stringResource(R.string.dark_pages), stringResource(R.string.dark_pages_text),
+                    R.drawable.ic_globe, stringResource(R.string.dark_pages), stringResource(R.string.dark_pages_text),
                     Modifier.toggleable(darkPages, role = Role.Switch, onValueChange = viewModel::setDarkPages)
                 ) { Switch(darkPages, onCheckedChange = null) }
                 SettingsItem(
@@ -133,6 +150,10 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: ()
                         else viewModel.showMessage(R.string.no_screen_lock)
                     }
                 ) { Switch(lockPrivate, onCheckedChange = null) }
+                SettingsItem(
+                    R.drawable.ic_camera, stringResource(R.string.site_permissions), stringResource(R.string.site_permissions_text),
+                    Modifier.clickable { showSites = true }
+                )
                 SettingsItem(
                     R.drawable.ic_delete, stringResource(R.string.clear_data), stringResource(R.string.clear_data_text),
                     Modifier.clickable { confirmClear = true }
@@ -195,6 +216,47 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: ()
             confirmButton = { TextButton({ chooseEngine = false }) { Text(stringResource(R.string.cancel)) } }
         )
     }
+
+    if (chooseAppearance) {
+        AlertDialog(
+            onDismissRequest = { chooseAppearance = false },
+            title = { Text(stringResource(R.string.appearance)) },
+            text = {
+                Column(Modifier.selectableGroup()) {
+                    Appearance.entries.forEach { choice ->
+                        val selected = choice == appearance
+                        Row(
+                            Modifier.fillMaxWidth().height(52.dp).selectable(selected, role = Role.RadioButton) {
+                                chooseAppearance = false
+                                viewModel.setAppearance(choice)
+                            },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected, onClick = null)
+                            Text(
+                                stringResource(choice.text), Modifier.padding(start = 16.dp),
+                                color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton({ chooseAppearance = false }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
+
+    if (chooseColor) {
+        ColorPicker(
+            accent,
+            onSave = {
+                chooseColor = false
+                viewModel.setAccent(it)
+            },
+            onClose = { chooseColor = false }
+        )
+    }
+
+    if (showSites) SiteChoicesDialog(siteChoices.orEmpty(), viewModel::forgetSiteChoice) { showSites = false }
 
     if (chooseTextSize) {
         var size by remember { mutableIntStateOf(textSize) }
@@ -265,6 +327,13 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: ()
         )
     }
 }
+
+private val Appearance.text: Int
+    @StringRes get() = when (this) {
+        Appearance.SYSTEM -> R.string.appearance_system
+        Appearance.LIGHT -> R.string.light_mode
+        Appearance.DARK -> R.string.dark_mode
+    }
 
 private val Wallpaper.text: Int
     @StringRes get() = when (this) {

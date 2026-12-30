@@ -3,6 +3,7 @@ package com.boufnar.cactus.ui
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,7 +44,11 @@ import com.boufnar.cactus.data.HistoryEntry
 
 /** Everything that was kept: history, bookmarks and downloads, and the way to the settings. */
 @Composable
-fun YouScreen(history: List<HistoryEntry>, tabCount: Int, onOpenPage: (String) -> Unit, onOpen: (Screen) -> Unit) {
+fun YouScreen(
+    history: List<HistoryEntry>, tabCount: Int, onOpenPage: (String) -> Unit, onOpen: (Screen) -> Unit,
+    onDark: (Boolean) -> Unit, onColor: () -> Unit
+) {
+    val dark = isSystemInDarkTheme()
     val colors = MaterialTheme.colorScheme
     Surface(Modifier.fillMaxSize()) {
         Box(Modifier.background(Brush.verticalGradient(0f to colors.primary.copy(alpha = 0.22f), 0.3f to colors.surface))) {
@@ -85,6 +90,13 @@ fun YouScreen(history: List<HistoryEntry>, tabCount: Int, onOpenPage: (String) -
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Tile(R.drawable.ic_download, stringResource(R.string.downloads), Modifier.weight(1f)) { onOpen(Screen.DOWNLOADS) }
                         Tile(R.drawable.ic_settings, stringResource(R.string.settings), Modifier.weight(1f)) { onOpen(Screen.SETTINGS) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Tile(
+                            if (dark) R.drawable.ic_sun else R.drawable.ic_moon,
+                            stringResource(if (dark) R.string.light_mode else R.string.dark_mode), Modifier.weight(1f)
+                        ) { onDark(!dark) }
+                        Tile(R.drawable.ic_palette, stringResource(R.string.accent), Modifier.weight(1f), onColor)
                     }
                 }
                 Text(

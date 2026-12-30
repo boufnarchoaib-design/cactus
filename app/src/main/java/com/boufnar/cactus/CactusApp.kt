@@ -1,7 +1,10 @@
 package com.boufnar.cactus
 
 import android.app.Application
+import android.app.UiModeManager
+import android.os.Build
 import com.boufnar.cactus.adblock.AdBlocker
+import com.boufnar.cactus.data.Appearance
 import com.boufnar.cactus.data.BrowserDatabase
 import com.boufnar.cactus.data.SettingsStore
 import com.boufnar.cactus.engine.Downloads
@@ -25,6 +28,18 @@ class CactusApp : Application() {
     override fun onCreate() {
         super.onCreate()
         scope.launch(Dispatchers.IO) { updater.deleteOld() }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) scope.launch {
+            // Android keeps this too, so the start screen has the right color. On older versions, the activity does it.
+            settings.appearance.distinctUntilChanged().collect {
+                getSystemService(UiModeManager::class.java).setApplicationNightMode(
+                    when (it) {
+                        Appearance.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
+                        Appearance.LIGHT -> UiModeManager.MODE_NIGHT_NO
+                        Appearance.DARK -> UiModeManager.MODE_NIGHT_YES
+                    }
+                )
+            }
+        }
         scope.launch {
             settings.blocking.distinctUntilChanged().collect {
                 adBlocker.apply(AdBlocker.Settings(it.enabled, it.allowedSites))

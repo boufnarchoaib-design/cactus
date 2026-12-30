@@ -53,6 +53,9 @@ data class PageError(val kind: Kind, val url: String, val detail: String = "") {
 /** What has to be remembered to bring a tab back. */
 data class SavedTab(val id: Long, val url: String, val title: String, val parentId: Long?, val groupId: Long? = null)
 
+/** What a site can only use after the user allowed it. */
+enum class SitePermission { CAMERA, MICROPHONE, LOCATION }
+
 /** Something a page wants that the user has to answer. Only one is open at a time. */
 sealed interface Prompt {
     data class Download(val request: DownloadRequest) : Prompt
@@ -65,6 +68,17 @@ sealed interface Prompt {
     class ChooseFiles(
         val params: WebChromeClient.FileChooserParams,
         internal val answer: (Array<Uri>?) -> Unit
+    ) : Prompt
+
+    /** [site] is the one that asks, which can be a frame inside the page of the tab. */
+    class UsePermission(
+        val site: String,
+        val wants: Set<SitePermission>,
+        val tabId: Long,
+        val isPrivate: Boolean,
+        /** WebView's own request, to know which one it takes back. Null for the location. */
+        internal val source: Any?,
+        internal val answer: (Boolean) -> Unit
     ) : Prompt
 }
 
@@ -83,7 +97,7 @@ interface EngineListener {
     fun onTitle(url: String, title: String)
     /** Called for each size of the site's logo that WebView finds. */
     fun onIcon(url: String, icon: Bitmap)
-    /** The page offered a file that Android's download manager can't fetch. */
+    /** The page offered a file that Cactus can't get. */
     fun onDownloadUnsupported()
     /** A tap in [opener] tried to open [url] in a new tab, and the filter stopped it. */
     fun onPopupBlocked(url: String, opener: TabInfo)

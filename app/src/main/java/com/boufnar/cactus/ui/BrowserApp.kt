@@ -16,6 +16,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -92,6 +93,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.boufnar.cactus.BrowserViewModel
 import com.boufnar.cactus.R
 import com.boufnar.cactus.adblock.AdBlocker
+import com.boufnar.cactus.data.Appearance
 import com.boufnar.cactus.engine.BrowserEngine
 import com.boufnar.cactus.engine.FullscreenView
 import com.boufnar.cactus.engine.TabInfo
@@ -118,6 +120,9 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val blocking by viewModel.blocking.collectAsStateWithLifecycle()
     var screen by rememberSaveable { mutableStateOf(Screen.BROWSER) }
     var showShield by rememberSaveable { mutableStateOf(false) }
+    var chooseColor by rememberSaveable { mutableStateOf(false) }
+    val accent by viewModel.accent.collectAsStateWithLifecycle()
+    val downloading by viewModel.downloadProgress.collectAsStateWithLifecycle(null)
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
     val density = LocalDensity.current
@@ -399,7 +404,11 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     viewModel::history, ::openPage, viewModel::deleteHistory, onClose = ::close
                 )
                 Screen.DOWNLOADS -> DownloadsScreen(viewModel, onClose = ::close)
-                Screen.YOU -> YouScreen(history, tabCount, ::openPage, ::open)
+                Screen.YOU -> YouScreen(
+                    history, tabCount, ::openPage, ::open,
+                    onDark = { viewModel.setAppearance(if (it) Appearance.DARK else Appearance.LIGHT) },
+                    onColor = { chooseColor = true }
+                )
                 Screen.SETTINGS -> SettingsScreen(viewModel, onClose = ::close, onLeave = { screen = Screen.BROWSER })
             } } }
         }
@@ -531,6 +540,16 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = bottom)
         )
 
+        val overMessage by animateDpAsState(if (snackbar.currentSnackbarData == null) 0.dp else 64.dp, label = "overMessage")
+        LaunchedEffect(screen) { if (screen == Screen.DOWNLOADS) viewModel.stopWatchingDownloads() }
+        DownloadBubble(
+            downloading.takeUnless { screen == Screen.DOWNLOADS },
+            glass = { glass(backdrop, glassLevel, glassColor, 30.dp) },
+            onClick = { open(Screen.DOWNLOADS) },
+            modifier = Modifier.align(Alignment.BottomEnd).safeDrawingPadding()
+                .padding(end = 16.dp, bottom = bottom + 12.dp + overMessage)
+        )
+
         fullscreen?.let { FullscreenVideo(it, onExit = engine::exitFullscreen) }
     }
 
@@ -544,6 +563,16 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 screen = Screen.SETTINGS
             },
             onClose = { showShield = false }
+        )
+    }
+    if (chooseColor) {
+        ColorPicker(
+            accent,
+            onSave = {
+                chooseColor = false
+                viewModel.setAccent(it)
+            },
+            onClose = { chooseColor = false }
         )
     }
     Prompts(viewModel)

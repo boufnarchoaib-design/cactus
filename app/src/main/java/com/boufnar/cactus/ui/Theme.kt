@@ -2,12 +2,16 @@ package com.boufnar.cactus.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
 private val Light = lightColorScheme(
@@ -61,8 +65,49 @@ private val Dark = darkColorScheme(
 /** Messages at the bottom use the smallest shape. */
 private val Rounded = Shapes(extraSmall = RoundedCornerShape(18.dp))
 
-/** Black or white with one green accent. Follows the phone's light or dark mode. */
+/** Black or white with one accent, which is green when [accent] is null. */
 @Composable
-fun CactusTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, shapes = Rounded, content = content)
+fun CactusTheme(accent: Int?, content: @Composable () -> Unit) {
+    val dark = isSystemInDarkTheme()
+    val colors = remember(dark, accent) {
+        val base = if (dark) Dark else Light
+        if (accent == null) base else base.withAccent(Color(accent), dark)
+    }
+    MaterialTheme(colorScheme = colors, shapes = Rounded, content = content)
+}
+
+/** Puts [accent] in the place of the green, and a little of it in the gray areas. */
+private fun ColorScheme.withAccent(accent: Color, dark: Boolean): ColorScheme {
+    val primary = readable(accent, if (dark) surfaceContainerHighest else surface, 4.5f)
+    val container = lerp(surface, accent, if (dark) 0.35f else 0.25f)
+    fun tint(color: Color) = lerp(color, accent, if (dark) 0.10f else 0.07f)
+    return copy(
+        primary = primary,
+        onPrimary = readable(primary, primary, 4.5f),
+        primaryContainer = container,
+        onPrimaryContainer = readable(accent, container, 7f),
+        secondaryContainer = tint(secondaryContainer),
+        surfaceContainerLow = tint(surfaceContainerLow),
+        surfaceContainer = tint(surfaceContainer),
+        surfaceContainerHigh = tint(surfaceContainerHigh),
+        surfaceContainerHighest = tint(surfaceContainerHighest),
+        // Messages are dark in both modes
+        inversePrimary = readable(accent, inverseSurface, 4.5f)
+    )
+}
+
+internal fun contrast(a: Color, b: Color): Float {
+    val one = a.luminance() + 0.05f
+    val two = b.luminance() + 0.05f
+    return maxOf(one, two) / minOf(one, two)
+}
+
+/** The color nearest to [color] that can be read on [background]. It gets lighter or darker, as far as needed. */
+internal fun readable(color: Color, background: Color, minimum: Float): Color {
+    val end = if (contrast(Color.White, background) > contrast(Color.Black, background)) Color.White else Color.Black
+    for (step in 0..20) {
+        val candidate = lerp(color, end, step / 20f)
+        if (contrast(candidate, background) >= minimum) return candidate
+    }
+    return end
 }

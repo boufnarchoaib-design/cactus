@@ -16,6 +16,8 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
+import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ServiceWorkerClient
 import android.webkit.ServiceWorkerController
@@ -47,6 +49,9 @@ import java.net.URISyntaxException
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -77,6 +82,7 @@ class BrowserEngine(
     /** False when this WebView can't darken pages. */
     val canDarken by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING) }
     private var look = PageLook()
+    private val scope = MainScope()
 
     // WebViews outlive the activity when the screen rotates, so the activity behind them is swapped
     private val context = MutableContextWrapper(app)
@@ -106,6 +112,7 @@ class BrowserEngine(
     }
 
     private class Page(val view: PageView) {
+        val files = PageFiles(view)
         var lastUsed = 0L
         /** The address the main frame is loading, to tell its certificate errors from those of images. */
         var mainUrl = ""
@@ -129,6 +136,8 @@ class BrowserEngine(
         val toHide = ConcurrentLinkedQueue<String>()
         /** True once the styles that hide ads were added. */
         var styled = false
+        /** What the user refused, so a page can't ask again and again. */
+        val refused = mutableSetOf<Pair<String, SitePermission>>()
     }
 
     init {
@@ -246,6 +255,7 @@ class BrowserEngine(
     fun select(id: Long) {
         if (tab(id) == null) return
         exitFullscreen()
+        if (id != _state.value.currentId) dropPermission { true }
         _state.update { it.copy(currentId = id) }
         showCurrent()
     }
@@ -386,6 +396,28 @@ class BrowserEngine(
         val prompt = _prompt.value
         _prompt.value = null
         if (prompt is Prompt.ChooseFiles) prompt.answer(null)
+        if (prompt is Prompt.UsePermission) prompt.answer(false)
+    }
+
+    /** Does nothing when the page took its question back meanwhile. */
+    fun answerPermission(prompt: Prompt.UsePermission, allow: Boolean) {
+        if (!_prompt.compareAndSet(prompt, null)) return
+        if (!allow) pages[prompt.tabId]?.shown?.refused?.addAll(prompt.wants.map { prompt.site to it })
+        prompt.answer(allow)
+    }
+
+    private fun askPermission(id: Long, origin: String, wants: Set<SitePermission>, source: Any?, answer: (Boolean) -> Unit) {
+        val site = origin.trimEnd('/')
+        val refused = pages[id]?.shown?.refused.orEmpty()
+        val prompt = Prompt.UsePermission(site, wants, id, isPrivate(id), source, answer)
+        // Only the page on screen may ask
+        if (id != _state.value.currentId || wants.any { site to it in refused } || !ask(prompt)) answer(false)
+    }
+
+    /** Closes a question about a permission that nobody waits for anymore. */
+    private fun dropPermission(which: (Prompt.UsePermission) -> Boolean) {
+        val prompt = _prompt.value as? Prompt.UsePermission ?: return
+        if (which(prompt) && _prompt.compareAndSet(prompt, null)) prompt.answer(false)
     }
 
     fun answerFiles(files: List<Uri>) {
@@ -438,6 +470,7 @@ class BrowserEngine(
         exitFullscreen()
         pages.keys.toList().forEach(::destroyPage)
         deletePrivateData()
+        scope.cancel()
     }
 
     /** Deletes cookies, site data, the cache and the back lists of all tabs. */
@@ -512,6 +545,7 @@ class BrowserEngine(
 
     private fun destroyPage(id: Long) {
         val page = pages.remove(id) ?: return
+        dropPermission { it.tabId == id }
         change(id) { it.copy(loading = false, canGoBack = false, canGoForward = false) }
         (page.view.parent as? ViewGroup)?.removeView(page.view)
         page.view.destroy()
@@ -673,13 +707,35 @@ class BrowserEngine(
     ) {
         val tab = tab(id) ?: return
         pages[id]?.next = null
+        // A new window can also show a file that the page before it made
+        val makers = listOfNotNull(pages[id], tab.parentId?.let(pages::get)).map { it.files }
         closeIfEmpty(tab)
         if (!AddressInput.isWebUrl(url)) {
-            listener.onDownloadUnsupported()
+            scope.launch {
+                val request = pageDownload(url, makers, mimeType, tab.url)
+                if (request == null) listener.onDownloadUnsupported() else ask(Prompt.Download(request))
+            }
             return
         }
         val name = URLUtilCompat.guessFileName(url, disposition, mimeType)
         ask(Prompt.Download(DownloadRequest(url, name, mimeType, size, userAgent, tab.url, cookiesFor(id, url))))
+    }
+
+    /** For files without a server: blob: and data: addresses. */
+    private suspend fun pageDownload(url: String, makers: List<PageFiles>, mimeType: String?, pageUrl: String): DownloadRequest? {
+        val file = if (url.startsWith("blob:", ignoreCase = true)) {
+            makers.firstNotNullOfOrNull { it.find(url) }
+        } else {
+            readDataUrl(url)?.let { (type, bytes) ->
+                PageFile(makers.firstOrNull()?.nameOfData().orEmpty(), type, bytes.size.toLong()) { out, onProgress ->
+                    out.write(bytes)
+                    onProgress(bytes.size.toLong())
+                }
+            }
+        } ?: return null
+        val type = file.type.ifEmpty { mimeType.orEmpty() }
+        val name = safeFileName(file.name, extensionOf(type))
+        return DownloadRequest(url, name, type, file.size, null, pageUrl, null, file.content)
     }
 
     fun downloadImage(menu: Prompt.LinkMenu) {
@@ -877,6 +933,33 @@ class BrowserEngine(
         override fun onShowFileChooser(
             webView: WebView, filePathCallback: ValueCallback<Array<Uri>>, fileChooserParams: FileChooserParams
         ): Boolean = ask(Prompt.ChooseFiles(fileChooserParams) { filePathCallback.onReceiveValue(it) })
+
+        override fun onPermissionRequest(request: PermissionRequest) {
+            val wants = request.resources.mapNotNull {
+                when (it) {
+                    PermissionRequest.RESOURCE_VIDEO_CAPTURE -> SitePermission.CAMERA
+                    PermissionRequest.RESOURCE_AUDIO_CAPTURE -> SitePermission.MICROPHONE
+                    else -> null
+                }
+            }.toSet()
+            // Anything else, such as keys for protected videos, stays refused
+            if (wants.isEmpty() || wants.size != request.resources.size) {
+                request.deny()
+                return
+            }
+            askPermission(id, request.origin.toString(), wants, request) { allow ->
+                if (allow) request.grant(request.resources) else request.deny()
+            }
+        }
+
+        override fun onPermissionRequestCanceled(request: PermissionRequest) = dropPermission { it.source === request }
+
+        override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) =
+            // Cactus remembers the choices itself, so WebView doesn't have to
+            askPermission(id, origin, setOf(SitePermission.LOCATION), null) { callback.invoke(origin, it, false) }
+
+        override fun onGeolocationPermissionsHidePrompt() =
+            dropPermission { it.tabId == id && SitePermission.LOCATION in it.wants }
 
         override fun onShowCustomView(view: View, callback: CustomViewCallback) {
             if (_fullscreen.value != null || id != _state.value.currentId) {
