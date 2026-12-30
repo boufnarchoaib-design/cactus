@@ -72,6 +72,7 @@ private const val SOURCE_CODE = "https://github.com/$AUTHOR/cactus"
 @Composable
 fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: () -> Unit) {
     val selected by viewModel.searchEngine.collectAsStateWithLifecycle()
+    val searchSuggestions by viewModel.searchSuggestionsOn.collectAsStateWithLifecycle()
     val glass by viewModel.glass.collectAsStateWithLifecycle()
     val wallpaper by viewModel.wallpaper.collectAsStateWithLifecycle()
     val textSize by viewModel.textSize.collectAsStateWithLifecycle()
@@ -92,6 +93,11 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: ()
                     R.drawable.ic_search, stringResource(R.string.search_engine), selected.label,
                     Modifier.clickable { chooseEngine = true }
                 )
+                SettingsItem(
+                    R.drawable.ic_fill_in, stringResource(R.string.search_suggestions),
+                    stringResource(R.string.search_suggestions_text, selected.label),
+                    Modifier.toggleable(searchSuggestions, role = Role.Switch, onValueChange = viewModel::setSearchSuggestions)
+                ) { Switch(searchSuggestions, onCheckedChange = null) }
                 SettingsItem(
                     R.drawable.ic_globe, stringResource(R.string.default_browser), stringResource(R.string.default_browser_text),
                     Modifier.clickable { openDefaultApps(context) }

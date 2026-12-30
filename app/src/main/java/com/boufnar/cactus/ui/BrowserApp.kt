@@ -376,6 +376,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     url = tab?.url.orEmpty(),
                     isPrivate = isPrivate,
                     suggest = viewModel::suggestions,
+                    suggestSearches = viewModel::searchSuggestions,
                     // What is said goes to the speech app, so it isn't private
                     onVoice = voiceSearch.takeUnless { isPrivate },
                     onCopied = { viewModel.showMessage(R.string.link_copied) },

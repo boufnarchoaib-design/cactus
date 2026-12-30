@@ -148,6 +148,8 @@
     <string name="wallpaper_night">Night</string>
     <string name="wallpaper_none">None</string>
 
+    <string name="search_suggestions">Search suggestions</string>
+    <string name="search_suggestions_text">Sends what you type to %s while you type. Never in private tabs.</string>
     <string name="find_in_page">Find in page</string>
     <string name="previous_match">Previous match</string>
     <string name="next_match">Next match</string>

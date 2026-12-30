@@ -18,13 +18,16 @@ private val Context.settings by preferencesDataStore(
     corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
 )
 
-/** [prefix] is followed by the encoded search text. */
-enum class SearchEngine(val label: String, val prefix: String) {
-    DUCKDUCKGO("DuckDuckGo", "https://duckduckgo.com/?q="),
-    GOOGLE("Google", "https://www.google.com/search?q="),
-    BING("Bing", "https://www.bing.com/search?q="),
-    BRAVE("Brave Search", "https://search.brave.com/search?q="),
-    ECOSIA("Ecosia", "https://www.ecosia.org/search?q=")
+/** [prefix] is followed by the encoded search text, and so is [suggestions]. */
+enum class SearchEngine(val label: String, val prefix: String, val suggestions: String) {
+    DUCKDUCKGO("DuckDuckGo", "https://duckduckgo.com/?q=", "https://duckduckgo.com/ac/?type=list&q="),
+    GOOGLE(
+        "Google", "https://www.google.com/search?q=",
+        "https://suggestqueries.google.com/complete/search?client=firefox&ie=utf-8&oe=utf-8&q="
+    ),
+    BING("Bing", "https://www.bing.com/search?q=", "https://www.bing.com/osjson.aspx?query="),
+    BRAVE("Brave Search", "https://search.brave.com/search?q=", "https://search.brave.com/api/suggest?q="),
+    ECOSIA("Ecosia", "https://www.ecosia.org/search?q=", "https://ac.ecosia.org/autocomplete?type=list&q=")
 }
 
 /** [allowedSites] are the sites where nothing is blocked. */
@@ -32,6 +35,7 @@ data class BlockingSettings(val enabled: Boolean = true, val allowedSites: Set<S
 
 class SettingsStore(private val context: Context) {
     private val searchEngineKey = stringPreferencesKey("search_engine")
+    private val searchSuggestionsKey = booleanPreferencesKey("search_suggestions")
     private val glassKey = booleanPreferencesKey("glass")
     private val welcomedKey = booleanPreferencesKey("welcomed")
     private val updateCheckKey = longPreferencesKey("update_check")
@@ -49,6 +53,13 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setSearchEngine(engine: SearchEngine) {
         context.settings.edit { it[searchEngineKey] = engine.name }
+    }
+
+    /** Whether the search engine gets the text while it is typed, to suggest searches. */
+    val searchSuggestions: Flow<Boolean> = context.settings.data.map { it[searchSuggestionsKey] ?: true }
+
+    suspend fun setSearchSuggestions(on: Boolean) {
+        context.settings.edit { it[searchSuggestionsKey] = on }
     }
 
     val glass: Flow<Boolean> = context.settings.data.map { it[glassKey] ?: true }

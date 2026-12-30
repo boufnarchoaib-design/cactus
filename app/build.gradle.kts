@@ -22,8 +22,8 @@ android {
         applicationId = "com.boufnar.cactus"
         minSdk = 28
         targetSdk = 37
-        versionCode = 6
-        versionName = "0.5.0"
+        versionCode = 7
+        versionName = "0.6.0"
     }
 
     signingConfigs {
@@ -78,4 +78,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.1")
 
     testImplementation("junit:junit:4.13.2")
+    // Android's own copy does nothing in unit tests
+    testImplementation("org.json:json:20261213")
 }

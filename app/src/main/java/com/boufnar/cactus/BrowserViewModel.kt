@@ -258,6 +258,21 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     /** Without [text], these are the bookmarks and the pages visited most. */
     suspend fun suggestions(text: String): List<Suggestion> = history.suggest(likePattern(text.trim()), 8)
 
+    val searchSuggestionsOn: StateFlow<Boolean> =
+        app.settings.searchSuggestions.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    fun setSearchSuggestions(on: Boolean) {
+        app.scope.launch { app.settings.setSearchSuggestions(on) }
+    }
+
+    /** Searches that the search engine suggests for [text]. Private tabs tell it nothing. */
+    suspend fun searchSuggestions(text: String): List<String> {
+        val isPrivate = engine.state.value.current?.isPrivate != false
+        // Read from the store, because the flow above starts with a guess
+        if (isPrivate || !app.settings.searchSuggestions.first()) return emptyList()
+        return SearchSuggestions.of(app.settings.searchEngine.first(), text)
+    }
+
     // History and bookmarks
 
     override fun onVisited(url: String, title: String) {

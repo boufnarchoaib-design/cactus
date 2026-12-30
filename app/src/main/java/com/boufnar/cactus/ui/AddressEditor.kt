@@ -51,7 +51,14 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.boufnar.cactus.R
 import com.boufnar.cactus.data.Suggestion
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 
 /** In a private tab, asks the keyboard not to learn from what is typed in [content]. */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -68,12 +75,13 @@ internal fun PrivateKeyboard(isPrivate: Boolean, content: @Composable () -> Unit
     }, content)
 }
 
-/** Covers the page while an address is typed, with matches from the history and bookmarks. */
+/** Covers the page while an address is typed, with matches from the history and bookmarks, and searches from the search engine. */
 @Composable
 fun AddressEditor(
     url: String,
     isPrivate: Boolean,
     suggest: suspend (String) -> List<Suggestion>,
+    suggestSearches: suspend (String) -> List<String>,
     /** Null when voice search isn't possible. */
     onVoice: (() -> Unit)?,
     onCopied: () -> Unit,
@@ -85,6 +93,7 @@ fun AddressEditor(
         mutableStateOf(TextFieldValue(url, TextRange(0, url.length)))
     }
     var suggestions by remember { mutableStateOf(emptyList<Suggestion>()) }
+    var searches by remember { mutableStateOf(emptyList<String>()) }
     val focus = remember { FocusRequester() }
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
@@ -97,6 +106,15 @@ fun AddressEditor(
     LaunchedEffect(field.text) {
         // Until something is typed, the pages used most are the best guess
         suggestions = suggest(if (field.text == url) "" else field.text)
+    }
+    LaunchedEffect(field.text) {
+        if (field.text == url || field.text.isBlank()) {
+            searches = emptyList()
+        } else {
+            // Waits for a pause, so not every letter is sent. The old ones stay until then, or the list would flicker.
+            delay(200)
+            searches = suggestSearches(field.text)
+        }
     }
 
     Surface(Modifier.fillMaxSize()) {
@@ -151,7 +169,9 @@ fun AddressEditor(
                 }
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                items(suggestions, key = { it.url }) { item ->
+                // Leaves space for the searches above the keyboard
+                val pages = if (searches.isEmpty()) suggestions else suggestions.take(3)
+                items(pages, key = { "page ${it.url}" }) { item ->
                     LinkRow(
                         title = item.title,
                         url = item.url,
@@ -163,6 +183,20 @@ fun AddressEditor(
                             { field = TextFieldValue(item.url, TextRange(item.url.length)) }
                         )
                     }
+                }
+                items(searches, key = { "search $it" }) { text ->
+                    ListItem(
+                        headlineContent = { Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingContent = { Icon(painterResource(R.drawable.ic_search), null) },
+                        trailingContent = {
+                            IconAction(
+                                R.drawable.ic_fill_in, stringResource(R.string.fill_in),
+                                { field = TextFieldValue(text, TextRange(text.length)) }
+                            )
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable { onGo(text) }
+                    )
                 }
             }
         }
