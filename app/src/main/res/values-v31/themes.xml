@@ -3,6 +3,8 @@
     <style name="Theme.Cactus" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@android:color/white</item>
         <item name="android:windowSplashScreenBackground">@android:color/white</item>
+        <!-- StartAnimation draws the icon -->
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_empty</item>
         <item name="android:windowSplashScreenBrandingImage">@drawable/splash_name</item>
     </style>
 </resources>
