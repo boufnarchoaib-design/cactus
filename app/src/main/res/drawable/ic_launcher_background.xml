@@ -8,17 +8,14 @@
     <path android:pathData="M0,0 H108 V108 H0 Z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:endX="90"
+                android:endX="54"
                 android:endY="108"
-                android:startX="18"
+                android:startX="54"
                 android:startY="0"
                 android:type="linear">
-                <item android:color="#3DDC74" android:offset="0" />
-                <item android:color="#0A6B35" android:offset="1" />
+                <item android:color="#06170E" android:offset="0" />
+                <item android:color="#0E4025" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
-    <path
-        android:fillColor="#0A4F28"
-        android:pathData="M0,78 C30,72 78,72 108,78 V108 H0 Z" />
 </vector>

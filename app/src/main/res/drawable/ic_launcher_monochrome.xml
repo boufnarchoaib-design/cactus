@@ -1,16 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The same cactus as ic_cactus. Android gives it the colors of the wallpaper. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:pathData="M54,64 H42 Q37,64 37,59 V50 M54,57 H66 Q71,57 71,52 V44"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="8" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M45,78 V42 A9,9 0 0,1 63,42 V78 Z M54,24 a3.6,3.6 0 1,0 0.01,0 Z" />
+    <group
+        android:scaleX="2.7"
+        android:scaleY="2.7"
+        android:translateX="21.6"
+        android:translateY="20.25">
+        <path
+            android:pathData="M12,16 H8 Q6,16 6,14 V11 M12,13.5 H16 Q18,13.5 18,11.5 V9"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.8" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M9,21 V7 A3,3 0 0,1 15,7 V21 Z" />
+    </group>
 </vector>

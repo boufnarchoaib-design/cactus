@@ -1,7 +1,6 @@
 package com.boufnar.cactus.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -29,13 +28,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * The cactus grows and its flower opens, while the app loads behind it. Touches already reach the app.
+ * The cactus of the app icon grows, while the app loads behind it. Touches already reach the app.
  */
 @Composable
 fun StartAnimation(onDone: () -> Unit) {
     val tile = remember { Animatable(0f) }
     val cactus = remember { Animatable(0f) }
-    val flower = remember { Animatable(0f) }
     val leaving = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         // The first frames of the app take long, and would swallow the start
@@ -43,9 +41,7 @@ fun StartAnimation(onDone: () -> Unit) {
         launch { tile.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 500f)) }
         delay(120)
         launch { cactus.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 260f)) }
-        delay(300)
-        launch { flower.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)) }
-        delay(450)
+        delay(650)
         leaving.animateTo(1f, tween(240))
         onDone()
     }
@@ -69,18 +65,12 @@ fun StartAnimation(onDone: () -> Unit) {
         ) {
             val layer = Modifier.requiredSize(240.dp)
             Image(painterResource(R.drawable.ic_launcher_background), null, layer)
-            Image(painterResource(R.drawable.start_cactus), null, layer.graphicsLayer {
-                transformOrigin = TransformOrigin(0.5f, 78f / 108f)
+            Image(painterResource(R.drawable.ic_launcher_foreground), null, layer.graphicsLayer {
+                transformOrigin = TransformOrigin(0.5f, 77f / 108f)
                 scaleY = cactus.value
                 // Thin at first, and wider while it bounces down
                 scaleX = 0.5f + 0.5f * cactus.value.coerceAtMost(1f) - (cactus.value - 1f).coerceAtLeast(0f)
                 alpha = if (cactus.value > 0f) 1f else 0f
-            })
-            Image(painterResource(R.drawable.start_flower), null, layer.graphicsLayer {
-                transformOrigin = TransformOrigin(0.5f, 31f / 108f)
-                scaleX = flower.value
-                scaleY = flower.value
-                rotationZ = (1f - flower.value) * -120f
             })
         }
     }
