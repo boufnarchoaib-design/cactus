@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cactus, a small Android browser that blocks ads</title>
+<meta name="description" content="Cactus is a small, free Android browser with ad blocking, private tabs, tab groups and your own home page. The download is about 4 MB.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Cactus">
+<meta property="og:description" content="A small Android browser that blocks ads.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ch-b-dev.github.io/cactus/">
+<meta property="og:image" content="https://ch-b-dev.github.io/cactus/img/home.jpg">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero">
+  <svg class="desert" viewBox="0 0 1440 420" aria-hidden="true">
+    <circle class="glow" cx="905" cy="128" r="125"/>
+    <circle class="sun" cx="905" cy="128" r="50"/>
+    <path class="far" d="M0 200C360 110 860 250 1440 170V420H0z"/>
+    <g class="plant faint" transform="translate(1385 212) scale(.5)"><path d="M0 0V-120M0-46H-38V-84M0-64H38V-104"/></g>
+    <path class="mid" d="M0 260C480 340 900 180 1440 270V420H0z"/>
+    <g class="plant" transform="translate(905 352) scale(1.15)"><path d="M0 0V-120M0-46H-38V-84M0-64H38V-104"/></g>
+    <path class="near" d="M0 350C460 290 960 390 1440 330V420H0z"/>
+  </svg>
+  <div class="wrap hero-grid">
+    <div>
+      <p class="brand"><img src="icon.svg" alt="" width="56" height="56">Cactus</p>
+      <h1>A small Android browser that blocks ads</h1>
+      <p class="lead">It uses the WebView that is already on your phone, so the download is only about 4 MB. Free, with the source code on GitHub.</p>
+      <p class="actions">
+        <a class="button" href="https://github.com/ch-b-dev/cactus/releases/latest">Download the APK</a>
+        <a class="button quiet" href="https://github.com/ch-b-dev/cactus">Source code</a>
+      </p>
+      <p class="note">Requires Android 9 or later.</p>
+    </div>
+    <img class="phone" src="img/home.jpg" width="720" height="1600" alt="The home page of Cactus: a search box, round site shortcuts and a green desert at night">
+  </div>
+</header>
+
+<main>
+  <section class="wrap" aria-labelledby="look">
+    <h2 id="look">What it looks like</h2>
+    <div class="shots" tabindex="0" role="group" aria-label="Screenshots">
+      <figure><img src="img/page.jpg" width="720" height="1600" loading="lazy" alt="A Wikipedia article with the floating address bar below it"><figcaption>Floating bars that hide while you scroll down</figcaption></figure>
+      <figure><img src="img/tabs.jpg" width="720" height="1600" loading="lazy" alt="Two open tabs shown as large pictures"><figcaption>Open tabs as pictures</figcaption></figure>
+      <figure><img src="img/private.jpg" width="720" height="1600" loading="lazy" alt="The home page of a private tab"><figcaption>Private tabs with their own cookies</figcaption></figure>
+      <figure><img src="img/light.jpg" width="720" height="1600" loading="lazy" alt="The home page in light mode"><figcaption>Light or dark, following your phone</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="wrap" aria-labelledby="does">
+    <h2 id="does">What it does</h2>
+    <dl class="features">
+      <div><dt>Blocks ads and trackers</dt><dd>It uses EasyList and EasyPrivacy, updated weekly. You see a count for each page, and can switch blocking off for a site that breaks.</dd></div>
+      <div><dt>Keeps private tabs apart</dt><dd>Their cookies and logins are deleted when you close the last one, and they are never in your history.</dd></div>
+      <div><dt>Sorts your tabs</dt><dd>Put tabs in groups with a name and a color. They come back after a restart, and a tab closed by accident can be undone.</dd></div>
+      <div><dt>Has a home page you can change</dt><dd>Add your own shortcuts, and choose a wallpaper or none.</dd></div>
+      <div><dt>Brings your bookmarks</dt><dd>Import them from Chrome, Firefox, Edge, Brave and others, and export them again.</dd></div>
+      <div><dt>Lets you choose the search engine</dt><dd>DuckDuckGo, Google, Bing, Brave Search or Ecosia.</dd></div>
+    </dl>
+  </section>
+
+  <section class="wrap two">
+    <div>
+      <h2>How to install</h2>
+      <ol>
+        <li>On your phone, open the <a href="https://github.com/ch-b-dev/cactus/releases/latest">latest release</a> and download the file that ends in <code>.apk</code>.</li>
+        <li>Open the file. Android may ask you to allow installs from your browser.</li>
+        <li>For later versions, go to <strong>Settings &gt; Check for updates</strong> in Cactus.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>What it can't do</h2>
+      <ul>
+        <li>Block every ad. YouTube ads often get through.</li>
+        <li>Sign in with Google on many sites, because Google blocks browsers of this kind.</li>
+        <li>Run extensions, sync, or show notifications from websites.</li>
+      </ul>
+      <p><a href="https://github.com/ch-b-dev/cactus#what-it-cant-do">All the limits</a></p>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>Made by <a href="https://github.com/ch-b-dev">ch-b-dev</a>. Found a problem? <a href="https://github.com/ch-b-dev/cactus/issues">Report it on GitHub</a>.</p>
+  <p>EasyList and EasyPrivacy are made by the <a href="https://easylist.to/">EasyList authors</a> and used under CC BY-SA 3.0.</p>
+</footer>
+</body>
+</html>

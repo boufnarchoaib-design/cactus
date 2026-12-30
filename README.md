@@ -2,6 +2,15 @@
 
 A small Android browser. It uses the WebView that is already on your phone, so the download is about 4 MB.
 
+**[Website](https://ch-b-dev.github.io/cactus/)** · **[Download](https://github.com/ch-b-dev/cactus/releases/latest)**
+
+<p>
+  <img src="docs/img/home.jpg" width="24%" alt="Home page with a search box, shortcuts and a wallpaper">
+  <img src="docs/img/page.jpg" width="24%" alt="A web page with floating glass bars">
+  <img src="docs/img/tabs.jpg" width="24%" alt="Open tabs as pictures">
+  <img src="docs/img/light.jpg" width="24%" alt="Home page in light mode">
+</p>
+
 It has:
 
 - **Address bar** that searches or opens addresses, with suggestions from your history and bookmarks
