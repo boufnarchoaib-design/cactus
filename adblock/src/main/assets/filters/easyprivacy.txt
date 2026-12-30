@@ -1,4 +1,4 @@
-! Version: 202612292117
+! Version: 202612300047
 &&sub19=undefined&sub20=undefined
 &action=js_stats
 &ev=PageView&
@@ -7572,6 +7572,7 @@ omni.soundestlink.com$image
 ||dualping.com^
 ||duckshelf.com^
 ||duetcode.com^
+||durablepromo.com^
 ||dusthorses.com^
 ||dustydime.com^
 ||dustyhammer.com^
@@ -8018,6 +8019,7 @@ omni.soundestlink.com$image
 ||helpflame.com^
 ||helpingbits.com^
 ||hensonempire.com^
+||hexcask.com^
 ||heycomputers.com^
 ||heycrate.com^
 ||heyhotshots.com^
@@ -8791,6 +8793,7 @@ omni.soundestlink.com$image
 ||puritytowers.com^
 ||purposepipe.com^
 ||pursuitwomen.com^
+||pyramidarts.net^
 ||q20jqurls0y7gk8.info^
 ||quadquality.com^
 ||quantifygolf.com^
