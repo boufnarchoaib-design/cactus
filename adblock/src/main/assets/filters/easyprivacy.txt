@@ -1,4 +1,4 @@
-! Version: 202612300047
+! Version: 202612301432
 &&sub19=undefined&sub20=undefined
 &action=js_stats
 &ev=PageView&
@@ -1327,6 +1327,7 @@
 /indextools.js
 /ingest/array/*/config.js
 /ingest/e/*$~third-party,xmlhttprequest
+/ingest/event?
 /ingest/i/v0/*
 /init?*&fallbackUserId=
 /inline-pixel.js
@@ -6830,6 +6831,7 @@ omni.soundestlink.com$image
 ||actuallysheep.com^
 ||actuallysnake.com^
 ||adamantsnail.com^
+||adddiv.com^
 ||addictedattention.com^
 ||addmoves.com^
 ||addressfriend.com^
@@ -7453,6 +7455,7 @@ omni.soundestlink.com$image
 ||dancingmarmot.com^
 ||dandydune.com^
 ||dandyglow.com^
+||dangaholiday.com^
 ||dapperdiscussion.com^
 ||darkartsyoga.com^
 ||darklinear.net^
@@ -7531,6 +7534,7 @@ omni.soundestlink.com$image
 ||distributionpocket.com^
 ||distributiontomatoes.com^
 ||disturbedquiet.com^
+||divadd.com^
 ||dockdigestion.com^
 ||dockerverse.com^
 ||documentstock.com^
@@ -9066,6 +9070,7 @@ omni.soundestlink.com$image
 ||sendingspire.com^
 ||seniordynamic.com^
 ||senscal.com^
+||sensorysurvey.com^
 ||sentinelp.com^
 ||sentrymagic.com^
 ||separatesort.com^
