@@ -67,6 +67,15 @@
             </intent-filter>
         </activity>
 
+        <!-- The sender is Android's download manager, which is another app. Nothing in the message is used. -->
+        <receiver
+            android:name=".DownloadReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".update.AppUpdater$InstallReceiver"
             android:exported="false" />

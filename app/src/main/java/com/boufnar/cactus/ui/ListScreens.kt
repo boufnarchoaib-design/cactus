@@ -219,7 +219,15 @@ fun DownloadsScreen(viewModel: BrowserViewModel, onClose: () -> Unit) {
                     // The line already shows how far it is
                     leadingContent = { DownloadSign(item.status, null, Modifier.size(40.dp), ring = false) },
                     trailingContent = {
-                        IconAction(R.drawable.ic_delete, stringResource(R.string.delete), { deleting = item })
+                        Row {
+                            if (item.canRetry) IconAction(R.drawable.ic_reload, stringResource(R.string.try_again), {
+                                scope.launch {
+                                    viewModel.retryDownload(item.id)
+                                    downloads = viewModel.downloads()
+                                }
+                            })
+                            IconAction(R.drawable.ic_delete, stringResource(R.string.delete), { deleting = item })
+                        }
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     modifier = Modifier.clickable(enabled = item.status == DownloadItem.Status.DONE) {
@@ -253,7 +261,11 @@ private fun downloadStatus(item: DownloadItem): String {
     val context = LocalContext.current
     fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
     return when (item.status) {
-        DownloadItem.Status.WAITING -> stringResource(R.string.download_waiting)
+        DownloadItem.Status.WAITING -> when (item.pause) {
+            DownloadItem.Pause.INTERNET -> stringResource(R.string.download_no_internet)
+            DownloadItem.Pause.RETRY -> stringResource(R.string.download_retrying)
+            null -> stringResource(R.string.download_waiting)
+        }
         DownloadItem.Status.FAILED -> stringResource(R.string.download_failed)
         DownloadItem.Status.DONE -> size(maxOf(item.received, item.total))
         DownloadItem.Status.RUNNING ->

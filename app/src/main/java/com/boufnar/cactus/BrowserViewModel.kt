@@ -451,7 +451,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             delay(900)
         }
         while (true) {
-            val items = downloads().filter { it.id in ids }
+            val list = downloads()
+            // Read after the list, because that can give a download a new number
+            val now = ids.map(app.downloads::currentId)
+            val items = list.filter { it.id in now }
             val open = items.filter { it.status == DownloadItem.Status.RUNNING || it.status == DownloadItem.Status.WAITING }
             if (open.isEmpty() && files.isEmpty()) {
                 if (items.isNotEmpty()) {
@@ -463,7 +466,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 return@transformLatest
             }
             val parts = files.values + open.filter { it.total > 0 }.map { it.received.toFloat() / it.total }
-            emit(DownloadProgress(DownloadItem.Status.RUNNING, if (parts.isEmpty()) null else parts.average().toFloat()))
+            val stopped = files.isEmpty() && open.all { it.pause != null }
+            emit(
+                DownloadProgress(
+                    if (stopped) DownloadItem.Status.WAITING else DownloadItem.Status.RUNNING,
+                    if (parts.isEmpty()) null else parts.average().toFloat()
+                )
+            )
             delay(400)
         }
     }
@@ -477,6 +486,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun openDownload(item: DownloadItem, from: Context) {
         if (!app.downloads.open(item, from)) showMessage(R.string.no_app_for_file)
+    }
+
+    suspend fun retryDownload(id: Long) {
+        if (!app.downloads.retry(id)) showMessage(R.string.download_refused)
     }
 
     suspend fun deleteDownload(id: Long) = app.downloads.delete(id)
@@ -608,6 +621,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun clearBrowsingData() {
+        app.scope.launch { app.downloads.forgetRequests() }
         previews.clear()
         icons.clear()
         engine.clearSiteData {

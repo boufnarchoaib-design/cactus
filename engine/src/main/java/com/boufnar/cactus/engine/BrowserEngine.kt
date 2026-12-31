@@ -718,7 +718,7 @@ class BrowserEngine(
             return
         }
         val name = URLUtilCompat.guessFileName(url, disposition, mimeType)
-        ask(Prompt.Download(DownloadRequest(url, name, mimeType, size, userAgent, tab.url, cookiesFor(id, url))))
+        ask(Prompt.Download(DownloadRequest(url, name, mimeType, size, userAgent, tab.url, cookiesFor(id, url), isPrivate = tab.isPrivate)))
     }
 
     /** For files without a server: blob: and data: addresses. */
@@ -743,7 +743,14 @@ class BrowserEngine(
         val name = URLUtilCompat.guessFileName(url, null, null)
         dismissPrompt()
         val userAgent = pages[menu.tabId]?.view?.settings?.userAgentString
-        ask(Prompt.Download(DownloadRequest(url, name, null, -1, userAgent, tab(menu.tabId)?.url, cookiesFor(menu.tabId, url))))
+        val tab = tab(menu.tabId)
+        ask(
+            Prompt.Download(
+                DownloadRequest(
+                    url, name, null, -1, userAgent, tab?.url, cookiesFor(menu.tabId, url), isPrivate = tab?.isPrivate == true
+                )
+            )
+        )
     }
 
     /** Closes a tab that a link opened only to start a download or another app. */

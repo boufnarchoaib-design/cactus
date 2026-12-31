@@ -75,6 +75,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -237,7 +238,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
 
     // Pages that scroll run on behind the glass. Others end above it, so it can't cover their buttons.
     var runsBehind by remember(tab?.id) { mutableStateOf(false) }
-    LaunchedEffect(tab?.id, tab?.url, tab?.desktop) { scroll.show() }
+    LaunchedEffect(tab?.id, tab?.url, tab?.desktop, screen) { scroll.show() }
     val onPage = screen == Screen.BROWSER && tab?.isStartPage == false
     val navSpace = inset + BAR_GAP + NAV_HEIGHT
     val pageSpace = navSpace + BAR_GAP + ADDRESS_HEIGHT
@@ -263,8 +264,10 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         delay(400)
         engine.revealFocus()
     }
-    val hideToolbar = screen !in withNavBar || screen == Screen.BROWSER &&
-        (typing || behind && scroll.hidden && !showMenu && !touchExploration)
+    val hideToolbar = screen !in withNavBar || screen == Screen.BROWSER && typing
+    // Leaves only a round search button
+    val collapseToolbar = scroll.hidden && !showMenu && !touchExploration && (behind || !onPage)
+    val addressShift by animateFloatAsState(if (collapseToolbar) 1f else 0f, Springs.calm(), label = "address")
     val toolbarShift by animateFloatAsState(if (hideToolbar) 1f else 0f, Springs.calm(), label = "toolbar")
 
     val voiceSearch = rememberVoiceSearch {
@@ -294,20 +297,38 @@ fun BrowserApp(viewModel: BrowserViewModel) {
 
     // A tab slides in from the side it has in the list
     val arrival = remember { Animatable(0f) }
+    val swipe = remember { TabSwipe() }
     var lastIndex by remember { mutableIntStateOf(-1) }
     LaunchedEffect(state.currentId) {
-        val index = state.tabs.indexOfFirst { it.id == state.currentId }
+        val index = tabOrder(state.tabs, state.groups).indexOfFirst { it.id == state.currentId }
         if (lastIndex >= 0 && index >= 0) {
             arrival.snapTo(if (index >= lastIndex) 1f else -1f)
+            swipe.reset()
             lastIndex = index
             arrival.animateTo(0f, Springs.lively())
         }
         lastIndex = index
     }
+    fun tabBeside(step: Int) = state.current?.let { tabBeside(state.tabs, state.groups, it, step) }
+    val swipeTabs: @Composable Modifier.() -> Modifier = {
+        tabSwipe(
+            swipe, enabled = screen == Screen.BROWSER && !showMenu && !collapseToolbar,
+            // Later, the page is already on its way out
+            onStart = ::keepPreview,
+            hasTab = { tabBeside(it) != null },
+            onSwitch = { step ->
+                val next = tabBeside(step)
+                if (next == null) swipe.reset() else engine.select(next.id)
+            }
+        )
+    }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         // The glass shows all of this, so every screen has to be in here
-        Box(Modifier.fillMaxSize().backdropSource(backdrop).background(MaterialTheme.colorScheme.surface)) {
+        Box(
+            Modifier.fillMaxSize().nestedScroll(scroll.lists).backdropSource(backdrop)
+                .background(MaterialTheme.colorScheme.surface)
+        ) {
             if (tab?.isStartPage == true && !isPrivate) {
                 HomeWallpaper(wallpaper, Modifier.fillMaxSize().graphicsLayer {
                     // Fades when the list comes up, which would be hard to read on it
@@ -325,8 +346,8 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     .onSizeChanged { height = it.height }
                     .padding(bottom = if (behind || typing || tab.isStartPage) 0.dp else pageSpace)
                     .graphicsLayer {
-                        translationX = arrival.value * size.width * 0.25f
-                        alpha = 1f - abs(arrival.value).coerceIn(0f, 1f)
+                        translationX = (arrival.value * 0.25f + swipe.shift * 0.5f) * size.width
+                        alpha = (1f - abs(arrival.value).coerceIn(0f, 1f)) * (1f - abs(swipe.shift))
                     }
             ) {
                 val error = tab.error
@@ -504,8 +525,9 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     .widthIn(max = 560.dp),
                 verticalArrangement = Arrangement.spacedBy(BAR_GAP)
             ) {
-                if (onPage) AddressBar(
-                    modifier = Modifier.glass(backdrop, glassLevel, glassColor, ADDRESS_HEIGHT / 2),
+                if (onPage && addressShift < 0.99f) AddressBar(
+                    modifier = Modifier.offset { IntOffset(0, (addressShift * pageSpacePx).roundToInt()) }
+                        .glass(backdrop, glassLevel, glassColor, ADDRESS_HEIGHT / 2).swipeTabs(),
                     tab = tab,
                     canGoBack = canGoBack || canGoHome,
                     blockingHere = blocking.enabled && !AdBlocker.isAllowed(tab.url, blocking.allowedSites),
@@ -519,7 +541,8 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     onMenu = { showMenu = !showMenu }
                 )
                 NavBar(
-                    modifier = Modifier.glass(backdrop, glassLevel, glassColor, NAV_HEIGHT / 2),
+                    collapsed = collapseToolbar,
+                    glass = { corner -> glass(backdrop, glassLevel, glassColor, corner).swipeTabs() },
                     screen = screen,
                     atHome = screen == Screen.BROWSER && tab.isStartPage,
                     onHome = {

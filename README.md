@@ -16,7 +16,7 @@ It has:
 - **Address bar** that searches or opens addresses, with suggestions from your history and bookmarks. The search engine you chose suggests searches too: it gets what you type, except in private tabs. This can be switched off.
 - **Tabs** that come back after a restart, with their back list. Only the current tab and up to two others stay in memory.
 - **Ad and tracker blocking** with EasyList and EasyPrivacy, a counter for each page, and a switch for each site. It also stops pop-up tabs from known ad sites, and hides the empty spaces that ads leave. The lists update weekly.
-- **Bookmarks, history and downloads**. A bubble with a wavy ring shows how far a download is, and so does a wavy line in the list. Files that a page makes itself (`blob:` and `data:`) can be saved too.
+- **Bookmarks, history and downloads**. A bubble with a wavy ring shows how far a download is, and so does a wavy line in the list. Files that a page makes itself (`blob:` and `data:`) can be saved too. A download whose connection broke goes on or starts again by itself, and failed ones have a button to try again.
 - **Camera, microphone and location** for sites that ask, after you allow it. Cactus can remember your choice for a site, except in private tabs.
 - **Import and export of bookmarks**: reads the HTML file of other browsers and the ZIP file of Google Takeout
 - **Private tabs** with their own cookies, which are deleted when the last one is closed
@@ -28,7 +28,7 @@ It has:
 - **Home page** with a search box, your own shortcuts with the logos of the sites and a choice of wallpapers
 - **Undo** when you close a tab by accident, and buttons to copy, paste and share addresses
 - **Choice of search engine:** DuckDuckGo, Google, Bing, Brave Search or Ecosia
-- **Home, Search and You** in one floating bar, with downloads and tabs at the top. Home and Tabs show your open tabs as pictures, which are never saved.
+- **Home, Search and You** in one floating bar that shrinks into a round search button while you scroll, with downloads and tabs at the top. Home and Tabs show your open tabs as pictures, which are never saved. Swipe sideways on the bars to switch between tabs.
 - **Glass look:** floating bars and a menu that blur the page behind them, hide while you scroll down, and move with springs. Android 13 and later also bend the page at the edges, Android 12 only blurs, and older phones get a plain translucent look. It can be switched off.
 - **Updates from inside the app** since version 0.4.0: **Settings > Check for updates**
 - **Light and dark mode**, following the phone or as you choose

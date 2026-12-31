@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -41,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -55,7 +58,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.core.net.toUri
 import com.boufnar.cactus.R
 import com.boufnar.cactus.engine.TabInfo
@@ -65,6 +70,7 @@ import com.boufnar.cactus.glass.Springs
 val NAV_HEIGHT = 66.dp
 val ADDRESS_HEIGHT = 52.dp
 val BAR_GAP = 8.dp
+private val SEARCH_BUTTON = 56.dp
 
 private class NavItem(val screen: Screen?, @param:DrawableRes val icon: Int, @param:StringRes val text: Int)
 
@@ -74,9 +80,54 @@ private val navItems = listOf(
     NavItem(Screen.YOU, R.drawable.ic_you, R.string.you)
 )
 
-/** The main places of the app. [onHome] is separate, because home is an empty tab and not a screen. */
+/**
+ * The main places of the app. When [collapsed], it shrinks into a round search button at the end of its place.
+ * [glass] gets the corner size. [onHome] is separate, because home is an empty tab and not a screen.
+ */
 @Composable
-fun NavBar(modifier: Modifier, screen: Screen, atHome: Boolean, onHome: () -> Unit, onOpen: (Screen) -> Unit) {
+fun NavBar(
+    collapsed: Boolean,
+    glass: @Composable Modifier.(Dp) -> Modifier,
+    screen: Screen,
+    atHome: Boolean,
+    onHome: () -> Unit,
+    onOpen: (Screen) -> Unit
+) {
+    val shrink by animateFloatAsState(if (collapsed) 1f else 0f, Springs.calm(), label = "shrink")
+    BoxWithConstraints(Modifier.fillMaxWidth().height(NAV_HEIGHT), Alignment.BottomEnd) {
+        val full = maxWidth
+        val height = lerp(NAV_HEIGHT, SEARCH_BUTTON, shrink)
+        Box(Modifier.width(lerp(full, SEARCH_BUTTON, shrink)).height(height).glass(height / 2)) {
+            // The places fade out first, and stay where they are while the glass closes over them
+            if (shrink < 0.4f) {
+                NavItems(
+                    Modifier
+                        .wrapContentWidth(Alignment.End, unbounded = true)
+                        .width(full)
+                        .graphicsLayer { alpha = 1f - shrink / 0.4f },
+                    enabled = !collapsed, screen, atHome, onHome, onOpen
+                )
+            } else {
+                val name = stringResource(R.string.search)
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = ((shrink - 0.4f) / 0.3f).coerceIn(0f, 1f) }
+                        .clickable(enabled = collapsed, role = Role.Button) { onOpen(Screen.ADDRESS) }
+                        .semantics { contentDescription = name },
+                    Alignment.Center
+                ) {
+                    Icon(painterResource(R.drawable.ic_search), null, Modifier.size(26.dp), MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavItems(
+    modifier: Modifier, enabled: Boolean, screen: Screen, atHome: Boolean, onHome: () -> Unit, onOpen: (Screen) -> Unit
+) {
     val selected = navItems.indexOfFirst { if (it.screen == null) atHome else it.screen == screen }
     var lastSelected by remember { mutableIntStateOf(0) }
     if (selected >= 0) lastSelected = selected
@@ -111,7 +162,7 @@ fun NavBar(modifier: Modifier, screen: Screen, atHome: Boolean, onHome: () -> Un
                     .weight(1f)
                     .fillMaxHeight()
                     .selectable(
-                        selected = index == selected, interactionSource = null, indication = null, role = Role.Tab
+                        selected = index == selected, enabled = enabled, interactionSource = null, indication = null, role = Role.Tab
                     ) { if (item.screen == null) onHome() else onOpen(item.screen) },
                 verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally

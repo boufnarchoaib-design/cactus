@@ -75,6 +75,9 @@
     <string name="download_refused">Android couldn\'t start this download</string>
     <string name="download_unsupported">Cactus couldn\'t get this file from the page</string>
     <string name="download_waiting">Waiting</string>
+    <string name="download_waiting_text">Download is waiting for a connection. Opens your downloads.</string>
+    <string name="download_no_internet">Waiting for internet</string>
+    <string name="download_retrying">Connection lost. Trying again soon.</string>
     <string name="download_failed">Failed</string>
     <string name="download_progress">%1$s of %2$s</string>
     <string name="delete_download_question">Delete this download?</string>

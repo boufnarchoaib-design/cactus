@@ -75,6 +75,7 @@ fun DownloadBubble(progress: DownloadProgress?, glass: @Composable Modifier.() -
         when (current.status) {
             Status.DONE -> R.string.download_done
             Status.FAILED -> R.string.download_failed_text
+            Status.WAITING -> R.string.download_waiting_text
             else -> R.string.downloading
         }
     )
@@ -132,7 +133,12 @@ fun DownloadSign(status: Status, part: Float?, modifier: Modifier, ring: Boolean
     val running = status == Status.RUNNING || status == Status.WAITING
     val done = status == Status.DONE
     val colors = MaterialTheme.colorScheme
-    val color = if (status == Status.FAILED) colors.error else colors.primary
+    val color = when (status) {
+        Status.FAILED -> colors.error
+        // Gray while it stands still
+        Status.WAITING -> colors.onSurfaceVariant
+        else -> colors.primary
+    }
     val filled by animateFloatAsState(if (running) part ?: 0f else 1f, Springs.calm(), label = "filled")
     // Files that were finished before show their mark at once
     val mark = remember { Animatable(if (running) 0f else 1f) }
