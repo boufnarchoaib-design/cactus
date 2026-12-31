@@ -49,7 +49,8 @@ import com.boufnar.cactus.SiteIcons
 import com.boufnar.cactus.TabPreview
 import com.boufnar.cactus.engine.TabInfo
 
-const val AUTHOR = "ch-b-dev"
+const val AUTHOR = "ch-b_dev"
+const val ACCOUNT = "ch-b-dev"
 
 /** Opens Android's list of apps to share [url] with. */
 fun shareLink(context: Context, url: String) {

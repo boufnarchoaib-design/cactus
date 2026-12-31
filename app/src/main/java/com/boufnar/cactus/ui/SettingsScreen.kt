@@ -70,7 +70,7 @@ import com.boufnar.cactus.data.SearchEngine
 import com.boufnar.cactus.data.Wallpaper
 import com.boufnar.cactus.update.UpdateState
 
-private const val SOURCE_CODE = "https://github.com/$AUTHOR/cactus"
+private const val SOURCE_CODE = "https://github.com/$ACCOUNT/cactus"
 
 @Composable
 fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: () -> Unit) {
@@ -180,7 +180,7 @@ fun SettingsScreen(viewModel: BrowserViewModel, onClose: () -> Unit, onLeave: ()
                 }
                 if (viewModel.canUpdate) UpdateItem(viewModel)
                 SettingsItem(
-                    R.drawable.ic_open, stringResource(R.string.source_code), "github.com/$AUTHOR/cactus",
+                    R.drawable.ic_open, stringResource(R.string.source_code), "github.com/$ACCOUNT/cactus",
                     Modifier.clickable {
                         viewModel.openInNewTab(SOURCE_CODE)
                         onLeave()

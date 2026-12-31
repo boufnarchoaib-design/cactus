@@ -88,4 +88,4 @@ EasyList and EasyPrivacy are made by the [EasyList authors](https://easylist.to/
 
 ## Author
 
-Made by [ch-b-dev](https://github.com/ch-b-dev).
+Made by [ch-b_dev](https://github.com/ch-b-dev).
